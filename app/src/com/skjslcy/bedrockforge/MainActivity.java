@@ -160,6 +160,12 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
 
     /** 经典主题的像素化切换覆盖层（只盖内容区）。 */
     private PixelSwap pixelSwap;
+    /** 简约主题的圆形揭示覆盖层。 */
+    private CircleReveal circleReveal;
+    /** 最近一次按下位置（窗口坐标），圆形揭示从点击处开始。 */
+    private float lastDownX = -1f;
+    private float lastDownY = -1f;
+    private long lastDownAt = 0;
 
     private TextView consoleText;
     private EditText consoleInput;
@@ -688,9 +694,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         }
         if (currentPage == 4) {
             if (manageSectionOpen) {
-                switchPage(new Runnable() { @Override public void run() { showManageList(); } });
+                switchPage(null, new Runnable() { @Override public void run() { showManageList(); } });
             } else {
-                switchPage(new Runnable() { @Override public void run() { showPage(0); } });
+                switchPage(null, new Runnable() { @Override public void run() { showPage(0); } });
             }
         } else if (currentPage != 0) {
             showPage(0);
@@ -943,6 +949,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         pixelSwap = new PixelSwap(this);
         content.addView(pixelSwap, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        circleReveal = new CircleReveal(this);
+        content.addView(circleReveal, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         showPage(0);
         long elapsed = System.currentTimeMillis() - splashStart;
@@ -1035,7 +1044,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                     return;
                 }
                 if (settingsPage != null && settingsPage.getVisibility() == View.VISIBLE) {
-                    switchPage(new Runnable() { @Override public void run() { showPage(3); } });
+                    switchPage(v, new Runnable() { @Override public void run() { showPage(3); } });
                 } else if (managePage != null && managePage.getVisibility() == View.VISIBLE) {
                     if (manageSectionOpen) showManageList(); else showPage(0);
                 }
@@ -1276,7 +1285,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         col.addView(manageBtn, manageLp);
         manageBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                switchPage(new Runnable() {
+                switchPage(v, new Runnable() {
                     @Override public void run() { showManagePage(); }
                 });
             }
@@ -2869,7 +2878,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     public void openGuardPage() {
         showSettingsSubPage(I18n.t("守护系统"), buildGuardPage(), new Runnable() {
             @Override public void run() {
-                switchPage(new Runnable() { @Override public void run() { backToPlayerSection(); } });
+                switchPage(null, new Runnable() { @Override public void run() { backToPlayerSection(); } });
             }
         });
     }
@@ -3493,7 +3502,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                 r.run();
                 return;
             }
-            switchPage(new Runnable() { @Override public void run() { showPage(3); } });
+            switchPage(v, new Runnable() { @Override public void run() { showPage(3); } });
         });
 
         settingsTitle = MinecraftUi.text(this, "设置", 18, Color.WHITE, true);
@@ -3521,7 +3530,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     }
 
     private void showSettingsSubPage(final String title, final View content, final Runnable back) {
-        switchPage(new Runnable() {
+        switchPage(null, new Runnable() {
             @Override public void run() {
                 showSettingsSubPageNow(title, content, back);
             }
@@ -3562,9 +3571,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                     return;
                 }
                 if (manageSectionOpen) {
-                    switchPage(new Runnable() { @Override public void run() { showManageList(); } });
+                    switchPage(v, new Runnable() { @Override public void run() { showManageList(); } });
                 } else {
-                    switchPage(new Runnable() { @Override public void run() { showPage(0); } });
+                    switchPage(v, new Runnable() { @Override public void run() { showPage(0); } });
                 }
             }
         });
@@ -3615,7 +3624,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
             manageButtons[i] = item;
             item.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
-                    switchPage(new Runnable() {
+                    switchPage(v, new Runnable() {
                         @Override public void run() { openManageSection(index); }
                     });
                 }
@@ -3628,7 +3637,19 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
      * 页面切换：经典主题走像素化过渡，其它主题直接切；
      * 系统关闭动画（减缓动作）时退化为短淡出；过渡进行中再触发则立即执行，避免套娃。
      */
-    private void switchPage(final Runnable change) {
+    private void switchPage(View anchor, final Runnable change) {
+        if (MinecraftUi.MINIMAL && circleReveal != null) {
+            final int[] pt = anchorPoint(anchor);
+            CircleReveal.Swap swap = new CircleReveal.Swap() {
+                @Override public void apply() { change.run(); }
+            };
+            if (animationsDisabled()) {
+                circleReveal.playFade(swap);
+            } else {
+                circleReveal.play(pt[0], pt[1], swap);
+            }
+            return;
+        }
         if (pixelSwap == null || !isClassicTheme() || pixelSwap.busy()) {
             change.run();
             return;
@@ -3641,6 +3662,40 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         } else {
             pixelSwap.play(swap);
         }
+    }
+
+    /** 圆形揭示的起点：优先用最近的点击位置，键盘触发时用按钮中心，再兜底内容中心。 */
+    private int[] anchorPoint(View anchor) {
+        int w = content == null ? 1 : Math.max(1, content.getWidth());
+        int h = content == null ? 1 : Math.max(1, content.getHeight());
+        int[] cl = new int[2];
+        if (content != null) content.getLocationInWindow(cl);
+        if (lastDownAt > 0 && android.os.SystemClock.uptimeMillis() - lastDownAt < 1500) {
+            return new int[]{clampInt((int) (lastDownX - cl[0]), 0, w),
+                    clampInt((int) (lastDownY - cl[1]), 0, h)};
+        }
+        if (anchor != null && anchor.getWidth() > 0 && anchor.getHeight() > 0) {
+            int[] al = new int[2];
+            anchor.getLocationInWindow(al);
+            return new int[]{clampInt(al[0] - cl[0] + anchor.getWidth() / 2, 0, w),
+                    clampInt(al[1] - cl[1] + anchor.getHeight() / 2, 0, h)};
+        }
+        return new int[]{w / 2, h / 2};
+    }
+
+    private static int clampInt(int v, int lo, int hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
+    }
+
+    /** 记录按下位置：圆形揭示『从点击处开始』。 */
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            lastDownX = ev.getX();
+            lastDownY = ev.getY();
+            lastDownAt = android.os.SystemClock.uptimeMillis();
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     /** 经典主题 = 非简约、非苔石、非玻璃。 */
@@ -3761,7 +3816,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         } else if ("服务器设置".equals(label)) {
             ServerSettingsView view = new ServerSettingsView(this, new Runnable() {
                 @Override public void run() {
-                    switchPage(new Runnable() { @Override public void run() { showManageList(); } });
+                    switchPage(null, new Runnable() { @Override public void run() { showManageList(); } });
                 }
             }, new ServerSettingsView.OnSaved() {
                 @Override public void onSaved(Map<String, String> values) {
@@ -3816,7 +3871,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
         back.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                switchPage(new Runnable() { @Override public void run() { showManageList(); } });
+                switchPage(v, new Runnable() { @Override public void run() { showManageList(); } });
             }
         });
 
