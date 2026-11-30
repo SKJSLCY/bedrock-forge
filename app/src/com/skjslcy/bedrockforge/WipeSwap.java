@@ -1,4 +1,4 @@
-// 组件「覆盖擦拭」的苔石主题移植版 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/
+// 覆盖擦拭的苔石主题版 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/
 package com.skjslcy.bedrockforge;
 
 import android.animation.Animator;
@@ -14,9 +14,10 @@ import android.view.animation.PathInterpolator;
 /**
  * 苔石主题的「覆盖擦拭」换页。
  *
- * <p>一块纯色面板横扫而过：先把整页盖住，盖满的一瞬间换页，再从另一侧扫出去露出新页面。
- * 只平移、不改变面板尺寸；盖满的时间很短（50 ms），两段扫描都带柔和的加减速。
- * 减弱动画时退化为快速淡出。单块面板（示例里「两块叠置面板」是关闭的）。
+ * <p>不是一块纯色板，而是按苔石主题的语言画的一块<b>台阶状方块帘</b>：三条横带各错开一档，
+ * 前缘形成阶梯；每条带是「深槽色面 + 深色边框 + 顶部亮线 + 前缘绿条」，和主题里的面板、按钮同一套构造。
+ * 横扫时先盖住整页，盖满的一瞬（40 ms）换页，再从对面扫开露出新页面。
+ * 面板只平移不缩放；减弱动画时退化为 150 ms 快速淡出。
  */
 final class WipeSwap extends View {
 
@@ -24,24 +25,31 @@ final class WipeSwap extends View {
         void apply();
     }
 
-    /** 面板颜色：青绿色。 */
-    static final int PANEL_COLOR = 0xFF0F7B74;
-    /** 速度：正常 —— 每段 280 ms，盖满停留 50 ms。 */
+    /** 速度：正常 —— 每段 260 ms，盖满停留 40 ms。 */
     private static final int SWEEP_MS = 260;
     private static final int HOLD_MS = 40;
     /** 减弱动画：150 ms 淡出。 */
     private static final int FADE_MS = 150;
+    /** 台阶：三条横带，每条错开 14dp；前缘绿条 6dp。 */
+    private static final int BANDS = 3;
+    private static final float STEP_DP = 14f;
+    private static final float RIM_DP = 6f;
 
     private final Paint paint = new Paint();
+    private final float border;
+    private final float line;
+    private final float step;
+    private final float rim;
+    private final int faceColor;
+    private final int topLineColor;
+    private final int rimColor;
+
     /** -1 = 完全在左侧外，0 = 盖满，+1 = 完全在右侧外。 */
     private float offset = -1f;
     /** +1 从左到右，-1 从右到左。 */
     private int dir = 1;
     private boolean busy;
     private ValueAnimator anim;
-    private final float border;
-    private final float line;
-    private final int topLine;
 
     WipeSwap(Context c) {
         super(c);
@@ -49,7 +57,12 @@ final class WipeSwap extends View {
         float den = c.getResources().getDisplayMetrics().density;
         border = Math.max(2f, 1.3f * den);
         line = Math.max(1f, den);
-        topLine = MinecraftUi.lighten(PANEL_COLOR, 0.10f);
+        step = STEP_DP * den;
+        rim = RIM_DP * den;
+        // 全部取主题里的色：深槽面 + 面板亮线 + 主色绿前缘
+        faceColor = MinecraftUi.ORE_SLOT;
+        topLineColor = MinecraftUi.ORE_PANEL;
+        rimColor = MinecraftUi.ORE_GREEN;
         setWillNotDraw(false);
         setClickable(false);
         setFocusable(false);
@@ -122,8 +135,7 @@ final class WipeSwap extends View {
         if (anim != null) anim.cancel();
         anim = ValueAnimator.ofFloat(from, to);
         anim.setDuration(SWEEP_MS);
-        // 轻柔地开始和停止
-        // 苔石主题的手感：起步快、落位果断（不像网页那版那么绵）
+        // 苔石主题的手感：起步快、落位果断
         anim.setInterpolator(new PathInterpolator(0.28f, 0f, 0f, 1f));
         anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
             @Override public void onAnimationUpdate(ValueAnimator v) {
@@ -150,14 +162,33 @@ final class WipeSwap extends View {
         int w = getWidth();
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
-        float left = offset * w;
-        float right = left + w;
-        // 苔石主题的画法：1.3dp 深边框 + 平色面 + 顶部 1dp 亮线（同 MinecraftUi.OreFrame）
-        paint.setColor(MinecraftUi.ORE_BORDER);
-        canvas.drawRect(left, 0f, right, h, paint);
-        paint.setColor(PANEL_COLOR);
-        canvas.drawRect(left + border, border, right - border, h - border, paint);
-        paint.setColor(topLine);
-        canvas.drawRect(left + border, border, right - border, border + line, paint);
+        float base = offset * w;
+        float bandH = h / (float) BANDS;
+        for (int i = 0; i < BANDS; i++) {
+            // 台阶：越靠上的带越朝运动方向探出，形成阶梯状前缘
+            float shift = -dir * step * i;
+            float l = base + shift;
+            float r = l + w;
+            float top = i * bandH;
+            float bot = top + bandH + 1f;   // 多 1px，避免带与带之间露缝
+
+            // 边框
+            paint.setColor(MinecraftUi.ORE_BORDER);
+            canvas.drawRect(l, top, r, bot, paint);
+            // 面
+            paint.setColor(faceColor);
+            canvas.drawRect(l + border, top + border, r - border, bot - border, paint);
+            // 顶部亮线（同 OreFrame 的画法）
+            paint.setColor(topLineColor);
+            canvas.drawRect(l + border, top + border, r - border, top + border + line, paint);
+            // 前缘绿条：跟着运动方向走
+            float rimX = dir > 0 ? (r - border - rim) : (l + border);
+            paint.setColor(rimColor);
+            canvas.drawRect(rimX, top + border, rimX + rim, bot - border, paint);
+            // 绿条与面之间加一道深线，让它读起来像嵌进去的一格
+            paint.setColor(MinecraftUi.ORE_BORDER);
+            float sepX = dir > 0 ? (rimX - line) : (rimX + rim);
+            canvas.drawRect(sepX, top + border, sepX + Math.max(1f, line * 0.5f), bot - border, paint);
+        }
     }
 }
