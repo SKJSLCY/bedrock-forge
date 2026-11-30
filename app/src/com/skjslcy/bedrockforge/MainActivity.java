@@ -162,6 +162,10 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     private PixelSwap pixelSwap;
     /** 简约主题的圆形揭示覆盖层。 */
     private CircleReveal circleReveal;
+    /** 简约主题底部栏的拉伸胶囊。 */
+    private HotbarPillBar hotbarBar;
+    /** 上一次显示的底栏页号，用来判断入场方向；-1 表示还没显示过。 */
+    private int lastShownPage = -1;
     /** 最近一次按下位置（窗口坐标），圆形揭示从点击处开始。 */
     private float lastDownX = -1f;
     private float lastDownY = -1f;
@@ -2312,7 +2316,15 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     }
 
     private View buildHotbar() {
-        LinearLayout bar = new LinearLayout(this);
+        LinearLayout bar;
+        if (MinecraftUi.MINIMAL) {
+            // 简约主题：选中态是一颗会拉伸的胶囊，格子本身不再上色
+            HotbarPillBar pill = new HotbarPillBar(this, MinecraftUi.ACCENT, dp(18));
+            hotbarBar = pill;
+            bar = pill;
+        } else {
+            bar = new LinearLayout(this);
+        }
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setBackground(MinecraftUi.hotbarDrawable(this));
         bar.setPadding(dp(5), dp(5), dp(5), dp(5));
@@ -2327,7 +2339,8 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
             slot.setOrientation(LinearLayout.VERTICAL);
             slot.setGravity(Gravity.CENTER);
             slot.setPadding(dp(3), dp(6), dp(3), dp(5));
-            slot.setBackground(MinecraftUi.hotbarSlotDrawable(this, i == 0));
+            slot.setBackground(MinecraftUi.hotbarSlotDrawable(this,
+                    MinecraftUi.MINIMAL ? false : i == 0));
 
             MinecraftUi.PixelIconView icon = new MinecraftUi.PixelIconView(this);
             if (MinecraftUi.MINIMAL || MinecraftUi.ORE || MinecraftUi.LIQUID) {
@@ -3881,9 +3894,17 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     }
 
     private void setHotbarActive(int index) {
+        if (hotbarBar != null && navSlots != null && index >= 0 && index < navSlots.length) {
+            if (hotbarBar.getWidth() == 0) {
+                hotbarBar.jumpTo(navSlots[index]);
+            } else {
+                hotbarBar.animateTo(navSlots[index], animationsDisabled());
+            }
+        }
         for (int i = 0; i < navSlots.length; i++) {
             boolean active = i == index;
-            navSlots[i].setBackground(MinecraftUi.hotbarSlotDrawable(this, active));
+            navSlots[i].setBackground(MinecraftUi.hotbarSlotDrawable(this,
+                    MinecraftUi.MINIMAL ? false : active));
             navIcons[i].set(i == 0 ? MinecraftUi.PixelIconView.HOME :
                     i == 1 ? MinecraftUi.PixelIconView.CONSOLE :
                     i == 2 ? MinecraftUi.PixelIconView.AI : MinecraftUi.PixelIconView.SETTINGS,
@@ -4004,6 +4025,11 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
             pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
         }
         setHotbarActive(index);
+        if (MinecraftUi.MINIMAL && lastShownPage >= 0 && lastShownPage != index) {
+            int dir = index > lastShownPage ? 1 : -1;
+            PageEntrance.run(pages[index], dir, animationsDisabled());
+        }
+        lastShownPage = index;
         if (index == 0) refreshHomeDeployState();
         if (index == 1) {
             consoleScroll.post(new Runnable() {
