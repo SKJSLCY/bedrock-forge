@@ -27,8 +27,8 @@ final class WipeSwap extends View {
     /** 面板颜色：青绿色。 */
     static final int PANEL_COLOR = 0xFF0F7B74;
     /** 速度：正常 —— 每段 280 ms，盖满停留 50 ms。 */
-    private static final int SWEEP_MS = 280;
-    private static final int HOLD_MS = 50;
+    private static final int SWEEP_MS = 260;
+    private static final int HOLD_MS = 40;
     /** 减弱动画：150 ms 淡出。 */
     private static final int FADE_MS = 150;
 
@@ -39,11 +39,17 @@ final class WipeSwap extends View {
     private int dir = 1;
     private boolean busy;
     private ValueAnimator anim;
+    private final float border;
+    private final float line;
+    private final int topLine;
 
     WipeSwap(Context c) {
         super(c);
-        paint.setColor(PANEL_COLOR);
         paint.setAntiAlias(false);
+        float den = c.getResources().getDisplayMetrics().density;
+        border = Math.max(2f, 1.3f * den);
+        line = Math.max(1f, den);
+        topLine = MinecraftUi.lighten(PANEL_COLOR, 0.10f);
         setWillNotDraw(false);
         setClickable(false);
         setFocusable(false);
@@ -117,7 +123,8 @@ final class WipeSwap extends View {
         anim = ValueAnimator.ofFloat(from, to);
         anim.setDuration(SWEEP_MS);
         // 轻柔地开始和停止
-        anim.setInterpolator(new PathInterpolator(0.4f, 0f, 0.2f, 1f));
+        // 苔石主题的手感：起步快、落位果断（不像网页那版那么绵）
+        anim.setInterpolator(new PathInterpolator(0.28f, 0f, 0f, 1f));
         anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
             @Override public void onAnimationUpdate(ValueAnimator v) {
                 offset = (Float) v.getAnimatedValue();
@@ -144,6 +151,13 @@ final class WipeSwap extends View {
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
         float left = offset * w;
-        canvas.drawRect(left, 0f, left + w, h, paint);
+        float right = left + w;
+        // 苔石主题的画法：1.3dp 深边框 + 平色面 + 顶部 1dp 亮线（同 MinecraftUi.OreFrame）
+        paint.setColor(MinecraftUi.ORE_BORDER);
+        canvas.drawRect(left, 0f, right, h, paint);
+        paint.setColor(PANEL_COLOR);
+        canvas.drawRect(left + border, border, right - border, h - border, paint);
+        paint.setColor(topLine);
+        canvas.drawRect(left + border, border, right - border, border + line, paint);
     }
 }

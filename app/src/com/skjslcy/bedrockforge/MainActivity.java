@@ -1055,7 +1055,12 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                 if (settingsPage != null && settingsPage.getVisibility() == View.VISIBLE) {
                     switchPageBack(v, new Runnable() { @Override public void run() { showPage(3); } });
                 } else if (managePage != null && managePage.getVisibility() == View.VISIBLE) {
-                    if (manageSectionOpen) showManageList(); else showPage(0);
+                    // 苔石主题的返回走顶栏箭头，这里也必须经过 switchPageBack 才有过渡
+                    if (manageSectionOpen) {
+                        switchPageBack(v, new Runnable() { @Override public void run() { showManageList(); } });
+                    } else {
+                        switchPageBack(v, new Runnable() { @Override public void run() { showPage(0); } });
+                    }
                 }
             });
             oreBack = back;
