@@ -28,16 +28,16 @@ final class PixelSwap extends View {
         void apply();
     }
 
-    /** 区块大小：中等 —— 内容宽度的 1/40，至少 18px。 */
-    private static final int BLOCK_DIVISOR = 40;
-    private static final int BLOCK_MIN = 18;
+    /** 区块大小：大（演示设置）—— 内容宽度的 1/26，至少 28px。 */
+    private static final int BLOCK_DIVISOR = 26;
+    private static final int BLOCK_MIN = 28;
     /** 缩放阶梯：方块按几何级数长大，帧与帧之间不会跳得突兀。 */
     private static final float[] LADDER = {
-            1f, 1.5f, 2.1f, 2.9f, 4.0f, 5.5f, 7.5f, 10.2f, 14f, 19f, 26f, 36f, 48f
+            1f, 1.4f, 1.9f, 2.6f, 3.5f, 4.7f, 6.2f, 8.2f, 10.8f, 14f, 18f, 23f, 29f, 36f, 44f
     };
-    /** 速度：快 —— 涨 95 ms / 收 125 ms。 */
-    private static final int GROW_MS = 95;
-    private static final int SHRINK_MS = 125;
+    /** 速度：慢（演示设置）—— 涨 240 ms / 收 300 ms。 */
+    private static final int GROW_MS = 240;
+    private static final int SHRINK_MS = 300;
     /** 减缓动作：110 ms 纯淡出。 */
     private static final int FADE_MS = 110;
 
