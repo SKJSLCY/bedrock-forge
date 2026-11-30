@@ -688,9 +688,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         }
         if (currentPage == 4) {
             if (manageSectionOpen) {
-                showManageList();
+                switchPage(new Runnable() { @Override public void run() { showManageList(); } });
             } else {
-                showPage(0);
+                switchPage(new Runnable() { @Override public void run() { showPage(0); } });
             }
         } else if (currentPage != 0) {
             showPage(0);
@@ -1035,7 +1035,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                     return;
                 }
                 if (settingsPage != null && settingsPage.getVisibility() == View.VISIBLE) {
-                    showPage(3);
+                    switchPage(new Runnable() { @Override public void run() { showPage(3); } });
                 } else if (managePage != null && managePage.getVisibility() == View.VISIBLE) {
                     if (manageSectionOpen) showManageList(); else showPage(0);
                 }
@@ -2868,7 +2868,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     /** 玩家管理页的「守护系统」入口。 */
     public void openGuardPage() {
         showSettingsSubPage(I18n.t("守护系统"), buildGuardPage(), new Runnable() {
-            @Override public void run() { backToPlayerSection(); }
+            @Override public void run() {
+                switchPage(new Runnable() { @Override public void run() { backToPlayerSection(); } });
+            }
         });
     }
 
@@ -3491,7 +3493,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                 r.run();
                 return;
             }
-            showPage(3);
+            switchPage(new Runnable() { @Override public void run() { showPage(3); } });
         });
 
         settingsTitle = MinecraftUi.text(this, "设置", 18, Color.WHITE, true);
@@ -3560,9 +3562,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                     return;
                 }
                 if (manageSectionOpen) {
-                    showManageList();
+                    switchPage(new Runnable() { @Override public void run() { showManageList(); } });
                 } else {
-                    showPage(0);
+                    switchPage(new Runnable() { @Override public void run() { showPage(0); } });
                 }
             }
         });
@@ -3758,7 +3760,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
             section = new AddonsSectionView(this, this);
         } else if ("服务器设置".equals(label)) {
             ServerSettingsView view = new ServerSettingsView(this, new Runnable() {
-                @Override public void run() { showManageList(); }
+                @Override public void run() {
+                    switchPage(new Runnable() { @Override public void run() { showManageList(); } });
+                }
             }, new ServerSettingsView.OnSaved() {
                 @Override public void onSaved(Map<String, String> values) {
                     try {
@@ -3811,7 +3815,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         panel.addView(back, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
         back.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showManageList(); }
+            @Override public void onClick(View v) {
+                switchPage(new Runnable() { @Override public void run() { showManageList(); } });
+            }
         });
 
         col.addView(panel, new LinearLayout.LayoutParams(
