@@ -158,6 +158,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     private Button restartBtn;
     private TextView shizukuNote;
 
+    /** 经典主题的像素化切换覆盖层（只盖内容区）。 */
+    private PixelSwap pixelSwap;
+
     private TextView consoleText;
     private EditText consoleInput;
     private ScrollView consoleScroll;
@@ -935,6 +938,12 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         settingsPage.setVisibility(View.GONE);
         content.addView(settingsPage, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // 像素化过渡覆盖层：放在 content 最上面，只盖内容区（页面名称与底部按钮仍在外面）
+        pixelSwap = new PixelSwap(this);
+        content.addView(pixelSwap, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         showPage(0);
         long elapsed = System.currentTimeMillis() - splashStart;
         long wait = Math.max(120, 700 - elapsed);
@@ -1266,7 +1275,11 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         manageLp.topMargin = dp(8);
         col.addView(manageBtn, manageLp);
         manageBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showManagePage(); }
+            @Override public void onClick(View v) {
+                switchPage(new Runnable() {
+                    @Override public void run() { showManagePage(); }
+                });
+            }
         });
 
         shizukuNote = MinecraftUi.text(this, "Shizuku 检查中…", 9, 0xFFD8C7AE, false);
@@ -3505,7 +3518,15 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         showSettingsSubPage(title, content, null);
     }
 
-    private void showSettingsSubPage(String title, View content, Runnable back) {
+    private void showSettingsSubPage(final String title, final View content, final Runnable back) {
+        switchPage(new Runnable() {
+            @Override public void run() {
+                showSettingsSubPageNow(title, content, back);
+            }
+        });
+    }
+
+    private void showSettingsSubPageNow(String title, View content, Runnable back) {
         subPageBack = back;
         if (settingsPage == null) return;
         settingsTitle.setText(I18n.t(title));
@@ -3591,10 +3612,50 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
             panel.addView(item, ilp);
             manageButtons[i] = item;
             item.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { openManageSection(index); }
+                @Override public void onClick(View v) {
+                    switchPage(new Runnable() {
+                        @Override public void run() { openManageSection(index); }
+                    });
+                }
             });
         }
         return scroll;
+    }
+
+    /**
+     * 页面切换：经典主题走像素化过渡，其它主题直接切；
+     * 系统关闭动画（减缓动作）时退化为短淡出；过渡进行中再触发则立即执行，避免套娃。
+     */
+    private void switchPage(final Runnable change) {
+        if (pixelSwap == null || !isClassicTheme() || pixelSwap.busy()) {
+            change.run();
+            return;
+        }
+        PixelSwap.Swap swap = new PixelSwap.Swap() {
+            @Override public void apply() { change.run(); }
+        };
+        if (animationsDisabled()) {
+            pixelSwap.playFade(swap);
+        } else {
+            pixelSwap.play(swap);
+        }
+    }
+
+    /** 经典主题 = 非简约、非苔石、非玻璃。 */
+    private boolean isClassicTheme() {
+        return !MinecraftUi.MINIMAL && !MinecraftUi.ORE && !MinecraftUi.LIQUID;
+    }
+
+    /** 系统「减弱动画 / 减缓动作」：动画时长为 0 时按关闭处理。 */
+    private boolean animationsDisabled() {
+        try {
+            if (android.provider.Settings.Global.getFloat(getContentResolver(),
+                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) return true;
+            if (android.provider.Settings.Global.getFloat(getContentResolver(),
+                    android.provider.Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) == 0f) return true;
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private void showManagePage() {
