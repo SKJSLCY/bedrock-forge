@@ -166,6 +166,8 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     private HotbarPillBar hotbarBar;
     /** 上一次显示的底栏页号，用来判断入场方向；-1 表示还没显示过。 */
     private int lastShownPage = -1;
+    /** 苔石主题的覆盖擦拭覆盖层。 */
+    private WipeSwap wipeSwap;
     /** 最近一次按下位置（窗口坐标），圆形揭示从点击处开始。 */
     private float lastDownX = -1f;
     private float lastDownY = -1f;
@@ -698,9 +700,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         }
         if (currentPage == 4) {
             if (manageSectionOpen) {
-                switchPage(null, new Runnable() { @Override public void run() { showManageList(); } });
+                switchPageBack(null, new Runnable() { @Override public void run() { showManageList(); } });
             } else {
-                switchPage(null, new Runnable() { @Override public void run() { showPage(0); } });
+                switchPageBack(null, new Runnable() { @Override public void run() { showPage(0); } });
             }
         } else if (currentPage != 0) {
             showPage(0);
@@ -956,6 +958,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         circleReveal = new CircleReveal(this);
         content.addView(circleReveal, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        wipeSwap = new WipeSwap(this);
+        content.addView(wipeSwap, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         showPage(0);
         long elapsed = System.currentTimeMillis() - splashStart;
@@ -1048,7 +1053,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                     return;
                 }
                 if (settingsPage != null && settingsPage.getVisibility() == View.VISIBLE) {
-                    switchPage(v, new Runnable() { @Override public void run() { showPage(3); } });
+                    switchPageBack(v, new Runnable() { @Override public void run() { showPage(3); } });
                 } else if (managePage != null && managePage.getVisibility() == View.VISIBLE) {
                     if (manageSectionOpen) showManageList(); else showPage(0);
                 }
@@ -2891,7 +2896,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     public void openGuardPage() {
         showSettingsSubPage(I18n.t("守护系统"), buildGuardPage(), new Runnable() {
             @Override public void run() {
-                switchPage(null, new Runnable() { @Override public void run() { backToPlayerSection(); } });
+                switchPageBack(null, new Runnable() { @Override public void run() { backToPlayerSection(); } });
             }
         });
     }
@@ -3515,7 +3520,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                 r.run();
                 return;
             }
-            switchPage(v, new Runnable() { @Override public void run() { showPage(3); } });
+            switchPageBack(v, new Runnable() { @Override public void run() { showPage(3); } });
         });
 
         settingsTitle = MinecraftUi.text(this, "设置", 18, Color.WHITE, true);
@@ -3584,9 +3589,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                     return;
                 }
                 if (manageSectionOpen) {
-                    switchPage(v, new Runnable() { @Override public void run() { showManageList(); } });
+                    switchPageBack(v, new Runnable() { @Override public void run() { showManageList(); } });
                 } else {
-                    switchPage(v, new Runnable() { @Override public void run() { showPage(0); } });
+                    switchPageBack(v, new Runnable() { @Override public void run() { showPage(0); } });
                 }
             }
         });
@@ -3650,7 +3655,27 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
      * 页面切换：经典主题走像素化过渡，其它主题直接切；
      * 系统关闭动画（减缓动作）时退化为短淡出；过渡进行中再触发则立即执行，避免套娃。
      */
-    private void switchPage(View anchor, final Runnable change) {
+    private void switchPage(final View anchor, final Runnable change) {
+        switchPage(1, anchor, change);
+    }
+
+    private void switchPageBack(final View anchor, final Runnable change) {
+        switchPage(-1, anchor, change);
+    }
+
+    /** @param dir +1 前进（面板从左往右扫），-1 返回（从右往左扫） */
+    private void switchPage(int dir, final View anchor, final Runnable change) {
+        if (MinecraftUi.ORE && wipeSwap != null && !wipeSwap.busy()) {
+            WipeSwap.Swap wipe = new WipeSwap.Swap() {
+                @Override public void apply() { change.run(); }
+            };
+            if (animationsDisabled()) {
+                wipeSwap.playFade(wipe);
+            } else {
+                wipeSwap.play(dir, wipe);
+            }
+            return;
+        }
         if (MinecraftUi.MINIMAL && circleReveal != null) {
             final int[] pt = anchorPoint(anchor);
             CircleReveal.Swap swap = new CircleReveal.Swap() {
@@ -3829,7 +3854,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         } else if ("服务器设置".equals(label)) {
             ServerSettingsView view = new ServerSettingsView(this, new Runnable() {
                 @Override public void run() {
-                    switchPage(null, new Runnable() { @Override public void run() { showManageList(); } });
+                    switchPageBack(null, new Runnable() { @Override public void run() { showManageList(); } });
                 }
             }, new ServerSettingsView.OnSaved() {
                 @Override public void onSaved(Map<String, String> values) {
@@ -3884,7 +3909,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
         back.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                switchPage(v, new Runnable() { @Override public void run() { showManageList(); } });
+                switchPageBack(v, new Runnable() { @Override public void run() { showManageList(); } });
             }
         });
 
