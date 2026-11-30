@@ -164,11 +164,31 @@ public class PlayerSectionView extends ScrollView {
     private void refresh() {
         new Thread(() -> {
             List<PlayerTracker.Player> list = PlayerTracker.list();
-            handler.post(() -> render(list));
+            // 白名单开关与名单在后台各读一次，别在渲染循环里按玩家逐个发 shell 命令
+            boolean allowOn = isAllowListEnabled();
+            java.util.Set<String> whitelist = whitelistNames();
+            handler.post(() -> render(list, allowOn, whitelist));
         }, "players-load").start();
     }
 
-    private void render(List<PlayerTracker.Player> list) {
+    /** 一次读 allowlist.json，返回小写名字集合。 */
+    private java.util.Set<String> whitelistNames() {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        try {
+            String raw = ShizukuShell.read(DeployManager.SERVER_DIR + "/allowlist.json");
+            org.json.JSONArray arr = new org.json.JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String n = o.optString("name");
+                if (n != null && !n.isEmpty()) out.add(n.toLowerCase());
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    private void render(List<PlayerTracker.Player> list, boolean allowOn, java.util.Set<String> whitelist) {
         for (int i = col.getChildCount() - 1; i >= 1; i--) {
             col.removeViewAt(i);
         }
@@ -184,12 +204,11 @@ public class PlayerSectionView extends ScrollView {
             LinearLayout row = MinecraftUi.slot(activity);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(dp(9), dp(7), dp(9), dp(7));
-            boolean allowOn = isAllowListEnabled();
             String base = p.name + (p.online ? I18n.t("  ● 在线") : I18n.t("  ○ 离线"));
             String wlText = "";
             int wlColor = 0;
             if (allowOn) {
-                boolean wl = isWhitelisted(p.name);
+                boolean wl = whitelist.contains(p.name.toLowerCase());
                 wlText = wl ? I18n.t("  白名单") : I18n.t("  非白名单");
                 wlColor = wl ? 0xFF7FD67F : 0xFFFF6B6B;
             }

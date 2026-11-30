@@ -91,11 +91,47 @@ public class WorldSectionView extends ScrollView {
             final List<String> list = worlds;
             final String act = active;
             final String err = error;
-            handler.post(() -> render(list, act, err));
+            // 先把列表画出来（立刻可见），再在后台一次性取所有世界的大小与修改时间
+            handler.post(() -> render(list, act, null, err));
+            final java.util.LinkedHashMap<String, String> meta = loadMeta(list);
+            handler.post(() -> render(list, act, meta, err));
         }, "worlds-load").start();
     }
 
-    private void render(List<String> worlds, String active, String error) {
+    /** 一次 shell 取回所有世界的大小与修改时间，避免逐行两次往返（那会让进场动画卡住）。 */
+    private java.util.LinkedHashMap<String, String> loadMeta(List<String> worlds) {
+        java.util.LinkedHashMap<String, String> out = new java.util.LinkedHashMap<>();
+        if (worlds == null || worlds.isEmpty()) return out;
+        String base = DeployManager.SERVER_DIR + "/worlds";
+        try {
+            String cmd = "for d in " + q(base) + "/*; do [ -d \"$d\" ] || continue; n=$(basename \"$d\"); "
+                    + "s=$(du -sk \"$d\" 2>/dev/null | awk '{print $1}'); "
+                    + "t=$(stat -c %Y \"$d\" 2>/dev/null || echo 0); "
+                    + "printf '%s|%s|%s\\n' \"$n\" \"$s\" \"$t\"; done 2>/dev/null || true";
+            String lines = ShizukuShell.sh(cmd);
+            for (String line : lines.split("\n")) {
+                String[] parts = line.trim().split("\\|");
+                if (parts.length < 3) continue;
+                long kb = 0;
+                try { kb = Long.parseLong(parts[1].trim()); } catch (Throwable ignored) {}
+                String when = I18n.t("时间未知");
+                try {
+                    long sec = Long.parseLong(parts[2].trim());
+                    if (sec > 0) {
+                        when = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",
+                                java.util.Locale.CHINA).format(new java.util.Date(sec * 1000));
+                    }
+                } catch (Throwable ignored) {}
+                out.put(parts[0], I18n.t("大小：")
+                        + (kb >= 1024 ? (kb / 1024) + " MB" : kb + " KB")
+                        + I18n.t(" · 修改：") + when);
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    private void render(List<String> worlds, String active, java.util.Map<String, String> meta, String error) {
         while (col.getChildCount() > 1) col.removeViewAt(1);
         if (error != null) status.setText(I18n.t("读取失败：") + error);
         else status.setText(I18n.t("当前存档：") + (active.isEmpty() ? I18n.t("未设置") : active));
@@ -113,7 +149,9 @@ public class WorldSectionView extends ScrollView {
                     10, MinecraftUi.PANEL_TEXT, true);
             name.setSelected(w.equals(active));
             row.addView(name);
-            row.addView(MinecraftUi.text(activity, meta(w), 8.5f,
+            String metaText = meta == null ? I18n.t("读取中…")
+                    : (meta.containsKey(w) ? meta.get(w) : I18n.t("大小未知"));
+            row.addView(MinecraftUi.text(activity, metaText, 8.5f,
                     MinecraftUi.PANEL_MUTED, false));
             LinearLayout actions = new LinearLayout(activity);
             actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -158,25 +196,7 @@ public class WorldSectionView extends ScrollView {
         col.addView(panel, plp);
     }
 
-    private String meta(String name) {
-        try {
-            String size = ShizukuShell.sh("du -sk " + q(DeployManager.SERVER_DIR + "/worlds/" + name)
-                    + " 2>/dev/null | awk '{print $1}'").trim();
-            String ts = ShizukuShell.sh("stat -c %Y " + q(DeployManager.SERVER_DIR + "/worlds/" + name)
-                    + " 2>/dev/null || true").trim();
-            long kb = 0;
-            try { kb = Long.parseLong(size); } catch (Throwable ignored) {}
-            String t = I18n.t("时间未知");
-            try {
-                long sec = Long.parseLong(ts);
-                t = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.CHINA)
-                        .format(new java.util.Date(sec * 1000));
-            } catch (Throwable ignored) {}
-            return I18n.t("大小：") + (kb >= 1024 ? (kb / 1024) + " MB" : kb + " KB") + I18n.t(" · 修改：") + t;
-        } catch (Throwable t) {
-            return I18n.t("大小未知");
-        }
-    }
+
 
     private void loadIcon(String name, ImageView view) {
         new Thread(() -> {
