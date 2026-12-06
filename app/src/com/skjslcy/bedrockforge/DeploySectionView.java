@@ -252,9 +252,13 @@ public class DeploySectionView extends LinearLayout {
             @Override
             public void run() {
                 try {
+                    long t0 = System.currentTimeMillis();
                     final DeployManager.Status s = DeployManager.detect(activity, type);
+                    final java.util.Map<String, String> names = loadInstanceNames(s);
+                    android.util.Log.i("bf-perf", "deploy detect+names: "
+                            + (System.currentTimeMillis() - t0) + " ms");
                     handler.post(new Runnable() {
-                        @Override public void run() { render(s); }
+                        @Override public void run() { render(s, names); }
                     });
                 } catch (final Throwable e) {
                     handler.post(new Runnable() {
@@ -265,7 +269,7 @@ public class DeploySectionView extends LinearLayout {
         }, "deploy-detect").start();
     }
 
-    private void render(DeployManager.Status s) {
+    private void render(DeployManager.Status s, java.util.Map<String, String> names) {
         status = s;
         statusHost.removeAllViews();
         LinearLayout panel = MinecraftUi.panel(activity, typeName() + I18n.t(" · 本地部署"));
@@ -359,12 +363,10 @@ public class DeploySectionView extends LinearLayout {
                 rlp.topMargin = dp(5);
                 versions.addView(row, rlp);
 
+                // 显示名在后台线程已经取好，这里只查表（原实现在 UI 线程逐条 shell 读 instance.json）
                 String display = version;
-                try {
-                    InstanceStore.Instance ins = InstanceStore.read(version);
-                    if (ins.name != null && !ins.name.isEmpty()) display = ins.name;
-                } catch (Throwable ignored) {
-                }
+                String custom = names == null ? null : names.get(version);
+                if (custom != null && !custom.isEmpty()) display = custom;
                 Button b = new MinecraftUi.McButton(activity,
                         display);
                 b.setSelected(active);   // 当前实例用按钮选中态表示，不再拼接（当前）
@@ -400,6 +402,20 @@ public class DeploySectionView extends LinearLayout {
             backupBtn.setAlpha(0.55f);
             rollbackBtn.setAlpha(0.55f);
         }
+    }
+
+    /** 后台线程调用：把各实例的自定义名一次性读回来，避免在 UI 线程逐条 shell。 */
+    private java.util.Map<String, String> loadInstanceNames(DeployManager.Status s) {
+        java.util.Map<String, String> out = new java.util.HashMap<>();
+        if (s == null || s.versions == null) return out;
+        for (String v : s.versions) {
+            try {
+                InstanceStore.Instance ins = InstanceStore.read(v);
+                if (ins != null && ins.name != null && !ins.name.isEmpty()) out.put(v, ins.name);
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
     }
 
     private void renderError(String message) {

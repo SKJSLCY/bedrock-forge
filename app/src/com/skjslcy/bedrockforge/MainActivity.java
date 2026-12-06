@@ -3623,7 +3623,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     private void showManagePage() {
         if (oreBack != null) oreBack.setVisibility(View.VISIBLE);
         if (oreTitle != null) oreTitle.setText(I18n.t("服务器管理"));
-        for (View p : pages) p.setVisibility(View.GONE);
+        for (View p : pages) if (p != null) p.setVisibility(View.GONE);
         managePage.setVisibility(View.VISIBLE);
         currentPage = 4;
         manageTitle.setText(I18n.t("服务器管理"));

@@ -18,7 +18,7 @@
 |---|---|---|---|
 | 1 | 基线台账：规模、热点、重复代码、主线程 IO 清单 | 观测 | ✅ 本节 |
 | 2 | **冷启动瘦身：页面按需构建**（首页必建，控制台/AI/设置首次点开再建） | 性能 | ✅ 本轮 |
-| 3 | 主线程 IO 治理：仍在 UI 线程的 shell / 文件调用全部移到 io 线程 | 性能 | 待做 |
+| 3 | 主线程 IO 治理：仍在 UI 线程的 shell / 文件调用全部移到 io 线程 | 性能 | ✅ 第 2 轮 |
 | 4 | 巨型类拆分：`MainActivity` 拆成「页面构建 / 轮询 / 动作」三块；`DeploySectionView` 按职责拆 | 可读性 | 待做 |
 | 5 | 公共设施抽取：`Shell`（统一超时与错误）、`Async`（io 线程 + 主线程回调）、`UiKit`（dp/文字/面板/弹窗/Toast） | 可读性 | 待做 |
 | 6 | 重复流程合并：服务端 / addons / 世界 / 备份四条导入链路共用「复制 → 解压 → 落位 → 校验」 | 可读性 | 待做 |
@@ -53,3 +53,23 @@
    `InstanceStore` 的 19 处调用中仍在主线程的部分 —— 统一走 `io.execute`，并给出「首帧 vs 数据到达」的对比。
 2. **抽 `UiKit`**：`dp()` / `MinecraftUi.text` / `panel` / Toast 在各 View 里重复实现，先抽再拆大文件，避免拆完再搬。
 3. **拆 `MainActivity`**：先按「页面构建 / 轮询刷新 / 用户动作」三块搬方法（不改逻辑），再逐步下沉到独立类。
+
+## 4. 第 2 轮：主线程 IO 治理
+
+审计方式：逐个文件列出 `ShizukuShell.*` 调用点，再看它所在的调用链是否在主线程。
+
+| 位置 | 原来的问题 | 改法 |
+|---|---|---|
+| `DeploySectionView.render()` | 循环里对**每个实例**调 `InstanceStore.read()`（每次一次 shell 读 `instance.json`），全在 UI 线程 | `refresh()` 的后台线程里一次性 `loadInstanceNames()`，`render()` 只查表 |
+| `ServerSettingsView.buildSettings()` | 每次打开/重新渲染都调 `supportedKeys()`，它在 UI 线程 `grep` 服务端日志 | 挪到 `load()` 的后台线程，算好再传进 `buildSettings(Set)` |
+
+实测：服务端分区 `deploy detect+names: 284 ms` 全部发生在后台线程（日志里的线程号不是主线程），
+UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不再在主线程发 shell，页面正常渲染
+（`Dedicated Server` / `10` / `cs` 三个字段读回正确）。
+
+**顺带修的回归**：第 1 轮的惰性构建让 `pages[1..3]` 在首访前为 `null`，而 `showManagePage()` 里
+还有一处 `for (View p : pages) p.setVisibility(...)` 没判空 → 点「服务器管理」直接 NPE。
+已补判空（`if (p != null)`），复测管理页、服务端分区、服务器设置均正常、无崩溃日志。
+
+**经验**：改「页面可能不存在」这类前提时，要把所有遍历/取值点一起过一遍 —— 用
+`grep 'pages\['` + `grep 'for (View p : pages)'` 做清单，比凭印象找可靠。

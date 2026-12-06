@@ -226,11 +226,13 @@ public class ServerSettingsView extends LinearLayout {
             public void run() {
                 try {
                     final String text = ShizukuShell.read(ShizukuShell.PROPERTIES);
+                    // 这行会去 grep 服务端日志：必须在后台线程做（原来的 buildSettings 在 UI 线程调它）
+                    final java.util.Set<String> supported = supportedKeys();
                     activity.runOnUiThread(new Runnable() {
                         @Override public void run() {
                             original = text;
                             parse(text);
-                            buildSettings();
+                            buildSettings(supported);
                         }
                     });
                 } catch (final Throwable e) {
@@ -287,7 +289,7 @@ public class ServerSettingsView extends LinearLayout {
         saveBtn.setText(I18n.t("保存设置"));
     }
 
-    private void buildSettings() {
+    private void buildSettings(java.util.Set<String> supportedKeys) {
         content.removeAllViews();
         ensureExtraSpecs();
         editable = !ServerManager.get().isRunning();
@@ -302,7 +304,8 @@ public class ServerSettingsView extends LinearLayout {
         }
         warning.setPadding(dp(2), dp(4), dp(2), dp(6));
 
-        final java.util.Set<String> supported = supportedKeys();
+        final java.util.Set<String> supported = supportedKeys == null
+                ? new java.util.HashSet<String>() : supportedKeys;
         // server.properties 里已经有这个键，就一定要显示出来。
         // 否则一旦写过 key=（空值），BDS 启动日志里的有效配置会漏掉这一项，
         // 这里就会把它当成「当前版本不支持」而永久隐藏。
