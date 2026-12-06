@@ -257,3 +257,24 @@ UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不�
 1. `private static final String[] MANAGE_LABELS` 这类声明，放松可见性的正则要单独处理 `final`；
 2. 循环里 `boolean a = …` 会**遮蔽字段 `a`**，随后 `a.manageButtons` 就变成「boolean 不能解引用」——
    搬迁后遇到同名局部变量要改名（改成 `allowed`）。
+
+## 14. 第 12 轮：拆出生命周期与权限回调
+
+搬进 `AppLifecycle`（146 行）：`onDestroy` / `onResume` / `onPause` / `onRequestPermissionsResult` /
+`onActivityResult`（68 行，含导入选文件的收尾）/ `requestNotificationPermission` / `maybeShowAgreement` 的**方法体**；
+`MainActivity` 保留一行 override 委托。`super.onXxx()` 通过 Activity 的 `superOnXxx()` 桥接。
+
+| 指标 | 第 11 轮后 | 第 12 轮后 |
+|---|---|---|
+| `MainActivity` | 1,927 行 | **1,841 行** |
+| `AppLifecycle` | — | 146 行 |
+| 全项目 | 22,497 行 | 22,557 行 |
+
+真机验证：启动服务端 24 秒后「运行中 / 24秒」；退到桌面再切回前台仍是「运行中 / 55秒」（`onPause`/`onResume` 生效）；
+停止后进程消失；崩溃日志为空。
+
+**这一轮的经验（重要）**：
+1. 生成新类时**只能改方法签名那一行**，不能对整段做 `replace('public void ', '')` —— 那会把匿名类里的
+   `new Runnable() { public void run() }` 一起改坏，出现 `onDestroy() {` 这种缺返回类型的签名；
+2. `super.onXxx()` 在新类里无处可指，要么保留 Activity 的 override 里直接调 super，要么加
+   `superOnXxx()` 桥接（本轮用的后者）。

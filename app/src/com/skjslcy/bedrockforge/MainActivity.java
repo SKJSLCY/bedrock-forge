@@ -58,14 +58,14 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     final Handler handler = new Handler(Looper.getMainLooper());
     final ExecutorService io = Executors.newSingleThreadExecutor();
 
-    private static final int REQ_PICK_FILE = 200;
-    private DeploySectionView.PickCallback pendingPick;
-    private int pendingPickType = -1;
+    static final int REQ_PICK_FILE = 200;
+    DeploySectionView.PickCallback pendingPick;
+    int pendingPickType = -1;
     PermissionView activePermissionView;
 
     private FrameLayout content;
     private Runnable splashFinish;
-    private boolean agreementFlowStarted;
+    boolean agreementFlowStarted;
     private long splashStart;
     private final View[] pages = new View[4];
     final LinearLayout[] navSlots = new LinearLayout[4];
@@ -127,7 +127,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
 
     /** 设置类子页的返回目标；null 表示回设置首页。 */
     Runnable subPageBack;
-    private static final int REQ_WALLPAPER = 993;
+    static final int REQ_WALLPAPER = 993;
     String pendingStyle;
     String pendingMode;
     String pendingWallpaperUri;
@@ -229,7 +229,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     /** /v1/join 失效时的在线人数兜底：每 5 秒读一次实例日志尾部。 */
 
 
-    private final Runnable poll = new Runnable() {
+    final Runnable poll = new Runnable() {
         @Override
         public void run() {
             long now = System.currentTimeMillis();
@@ -372,52 +372,22 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
 
     @Override
     protected void onDestroy() {
-        handler.removeCallbacksAndMessages(null);
-        io.shutdownNow();
-        // 用户真正退出应用：优雅停服，避免世界数据未落盘
-        if (isFinishing() && ServerManager.get().isRunning()) {
-            final boolean wasRunning = ServerManager.get().isRunning();
-            new Thread(new Runnable() {
-                @Override public void run() {
-                    ServerManager.get().stopAndWait(120);
-                }
-            }, "bds-exit-stop").start();
-            toast(I18n.t("正在保存并停止服务端…"));
-        }
-        super.onDestroy();
+        lifecycle().onDestroy();
     }
 
     @Override
     protected void onResume() {
-        super.onResume();
-        if (activePermissionView != null) activePermissionView.refresh();
-        ScreenOnManager.apply(this);
-        handler.removeCallbacks(poll);
-        handler.post(poll);
+        lifecycle().onResume();
     }
 
     @Override
     protected void onPause() {
-        super.onPause();
-        handler.removeCallbacks(poll);
+        lifecycle().onPause();
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == 992) {
-            boolean granted = grantResults.length > 0
-                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-            if (granted) {
-                toast(I18n.t("通知权限已允许"));
-            } else {
-                toast(I18n.t("通知未授权，正在打开系统设置"));
-                if (!PermissionView.showNotificationSettings(this)) {
-                    toast(I18n.t("无法打开通知设置，请手动进入系统设置"));
-                }
-            }
-        }
-        if (activePermissionView != null) activePermissionView.refresh();
+        lifecycle().onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
     @Override
@@ -445,77 +415,12 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_WALLPAPER) {
-            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                try {
-                    getContentResolver().takePersistableUriPermission(data.getData(),
-                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                } catch (Throwable ignored) {
-                }
-                pendingWallpaperUri = data.getData().toString();
-                if (themeWallpaperStatus != null) {
-                    themeWallpaperStatus.setText(I18n.t("待应用：已选择新壁纸（点击应用主题后重启生效）"));
-                }
-                wallpaperForApply = false;
-                confirmWallpaperSwitch();
-            }
-            return;
-        }
-        if (requestCode == AiAssistantView.REQ_IMAGE || requestCode == AiAssistantView.REQ_FILE) {
-            if (aiAssistantView != null) {
-                aiAssistantView.onActivityResult(requestCode, resultCode, data);
-            }
-            return;
-        }
-        if (requestCode != REQ_PICK_FILE) return;
-        final DeploySectionView.PickCallback cb = pendingPick;
-        final int pickType = pendingPickType;
-        pendingPick = null;
-        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
-            if (cb != null) cb.onCancel();
-            return;
-        }
-        final Uri uri = data.getData();
-        // 不再把文件先拷进 App 缓存：直接把内容流交给各导入流程，一次 I/O 到位。
-        String pickedName = displayName(uri);
-        long pickedSize = -1;
-        try {
-            android.database.Cursor cur = getContentResolver()
-                    .query(uri, new String[]{android.provider.OpenableColumns.SIZE}, null, null, null);
-            if (cur != null) {
-                if (cur.moveToFirst()) pickedSize = cur.getLong(0);
-                cur.close();
-            }
-        } catch (Throwable ignored) {
-        }
-        lastPickedName = pickedName;
-        final ImportSource src = ImportSource.ofUri(getContentResolver(), uri, pickedName, pickedSize);
-        if (cb != null) {
-            cb.onPicked(src);
-        } else {
-            io.execute(new Runnable() {
-                @Override public void run() {
-                    try {
-                        final File file = src.materialize(MainActivity.this);
-                        runOnUiThread(new Runnable() {
-                            @Override public void run() { orphanImport(file, pickType); }
-                        });
-                    } catch (final Throwable e) {
-                        runOnUiThread(new Runnable() {
-                            @Override public void run() {
-                                toast(I18n.t("导入文件失败：") + e.getMessage());
-                            }
-                        });
-                    }
-                }
-            });
-        }
+        lifecycle().onActivityResult(requestCode, resultCode, data);
     }
 
     static volatile String lastPickedName = "";
 
-    private void orphanImport(final File file, int type) {
+    void orphanImport(final File file, int type) {
         if (type != DeployManager.TYPE_SERVER) {
             toast(I18n.t("文件已复制，但页面状态丢失，请重新进入对应页面导入"));
             return;
@@ -574,7 +479,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         });
     }
 
-    private String displayName(Uri uri) {
+    String displayName(Uri uri) {
         String name = null;
         try {
             Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME},
@@ -611,27 +516,14 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     }
 
     private void requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 10);
-        }
+        lifecycle().requestNotificationPermission();
     }
 
     private void maybeShowAgreement() {
-        if (agreementFlowStarted) return;
-        agreementFlowStarted = true;
-        if (AgreementDialog.accepted(this)) {
-            maybeOnboard();
-            return;
-        }
-        AgreementDialog.show(this, true, new Runnable() {
-            @Override public void run() {
-                maybeOnboard();
-            }
-        });
+        lifecycle().maybeShowAgreement();
     }
 
-    private void maybeOnboard() {
+    void maybeOnboard() {
         if (getSharedPreferences("app", MODE_PRIVATE).getBoolean("onboarded", false)) return;
         final Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -1055,7 +947,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
 
 
 
-    private AiAssistantView aiAssistantView;
+    AiAssistantView aiAssistantView;
 
     private View buildAi() {
         aiAssistantView = new AiAssistantView(this);
@@ -1208,7 +1100,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
 
 
 
-    private void confirmWallpaperSwitch() {
+    void confirmWallpaperSwitch() {
         final Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout wrap = new LinearLayout(this);
@@ -1436,6 +1328,35 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
      */
 
     /** 玩家管理页的「守护系统」入口。 */
+    // AppLifecycle 需要回调 Activity 的 super 实现
+    void superOnDestroy() {
+        super.onDestroy();
+    }
+
+    void superOnResume() {
+        super.onResume();
+    }
+
+    void superOnPause() {
+        super.onPause();
+    }
+
+    void superOnRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
+    void superOnActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    /** 生命周期与权限回调（实现在 AppLifecycle）。 */
+    private AppLifecycle lifecycle;
+
+    AppLifecycle lifecycle() {
+        if (lifecycle == null) lifecycle = new AppLifecycle(this);
+        return lifecycle;
+    }
+
     /** 服务器管理页 / 设置页外壳、占位页、热栏选中态、准入判定，实现在 ShellPages。 */
     private ShellPages shellPages;
 
