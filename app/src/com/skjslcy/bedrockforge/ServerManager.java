@@ -33,8 +33,14 @@ public final class ServerManager {
     private volatile boolean running;
     private volatile boolean stopping;
     private volatile long startTime;
-    /** 应用重启后遗留的 bedrock_server 进程（无法接管 stdin，只用于显示与停止）。 */
+    /** 应用重启后接管到的 bedrock_server 进程（命令走 FIFO，恢复可执行指令的状态）。 */
     private volatile int externalPid = 0;
+    /** 是否接管了别人启动的进程（界面提示用）。 */
+    private volatile boolean adopted;
+    /** 控制台 FIFO 是否可用（建立或接管成功时为 true）。 */
+    private volatile boolean lastFifoOk;
+    private volatile Thread tailThread;
+    private volatile Thread monitorThread;
     private volatile String lastError = "";
     /** 在线人数（来自 BDS stdout：There are X/Y / Player connected / Player disconnected）。 */
     private volatile int players = -1;
@@ -180,34 +186,31 @@ public final class ServerManager {
                     "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
             };
             addLog(I18n.t("[启动] Box64 + Ubuntu ARM64: ") + hostServer);
-            if (externalPid > 0) {
+            if (isRunning()) {
                 lastError = I18n.t("检测到已在运行的服务端进程，请先停止");
                 addLog(I18n.t("[启动] ") + lastError);
                 return false;
             }
-            Process p = ShizukuProcess.start(cmd, env, "/data/local/tmp");
-            if (p == null) throw new IllegalStateException(I18n.t("newProcess 返回 null"));
-            process = p;
-            stdin = new BufferedWriter(new OutputStreamWriter(p.getOutputStream(), "UTF-8"));
+            // 控制台通道：一个纯文本文件 + tail -f 喂给服务端 stdin。
+            // 应用被杀死后 tail -f 和服务端都还在，下次启动应用直接往文件里追加指令即可。
+            StringBuilder script = new StringBuilder();
+            script.append("cd ").append(shq(DeployManager.SERVER_DIR)).append("; ");
+            script.append(": > .console.in; ");
+            for (String e : env) script.append("export ").append(e).append("; ");
+            script.append("nohup sh -c ")
+                    .append(shq("tail -n 0 -f .console.in | ( " + launch + " )"))
+                    .append(" >> Dedicated_Server.txt 2>&1 &");
+            ShizukuShell.sh(script.toString());
+            lastFifoOk = true;
+            addLog(I18n.t("[启动] 已分离启动，控制台通道 .console.in"));
+            process = null;
+            stdin = null;
             running = true;
+            adopted = false;
             resetCount();
             startTime = System.currentTimeMillis();
-            Thread reader = new Thread(new Runnable() {
-                @Override public void run() { readLoop(); }
-            }, "bds-stdout");
-            reader.setDaemon(true);
-            reader.start();
-            Thread waiter = new Thread(new Runnable() {
-                @Override public void run() { waitLoop(); }
-            }, "bds-wait");
-            waiter.setDaemon(true);
-            waiter.start();
-            final int appPid = android.os.Process.myPid();
-            Thread watcherThread = new Thread(new Runnable() {
-                @Override public void run() { startWatcher(appPid); }
-            }, "bds-watcher");
-            watcherThread.setDaemon(true);
-            watcherThread.start();
+            startTail();
+            startMonitor();
             return true;
         }
 
@@ -220,60 +223,157 @@ public final class ServerManager {
         return "'" + s.replace("'", "'\\''") + "'";
     }
 
-    private void readLoop() {
-        Process p = process;
-        if (p == null) return;
+    /** 控制台通道：分离启动后靠这个文件下发指令（tail -f 把它喂给服务端 stdin）。 */
+    static String fifoPath() {
+        return DeployManager.SERVER_DIR + "/.console.in";
+    }
+
+    private static String logPath() {
+        return DeployManager.SERVER_DIR + "/Dedicated_Server.txt";
+    }
+
+    /** 找到正在运行的 bedrock_server 的 PID（0 = 没在跑）。 */
+    private static int findServerPid() {
         try {
-            BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"));
-            String line;
-            while ((line = reader.readLine()) != null) {
-                addLog(line);
+            String out = ShizukuShell.sh("pidof bedrock_server 2>/dev/null").trim();
+            if (out.isEmpty()) {
+                out = ShizukuShell.sh("ps -A -o PID,NAME | awk '$2==\"bedrock_server\"{print $1; exit}'").trim();
             }
-        } catch (Throwable ignored) {
+            if (out.isEmpty()) return 0;
+            int pid = Integer.parseInt(out.split("\\s+")[0]);
+            String alive = ShizukuShell.sh("kill -0 " + pid + " 2>/dev/null && echo yes").trim();
+            return "yes".equals(alive) ? pid : 0;
+        } catch (Throwable t) {
+            return 0;
         }
     }
 
-    private void waitLoop() {
-        Process p = process;
-        if (p == null) return;
-        int code = -1;
+    private static long remoteSize(String path) {
         try {
-            code = p.waitFor();
-        } catch (InterruptedException ignored) {
+            String out = ShizukuShell.sh("stat -c %s " + shq(path) + " 2>/dev/null || echo 0").trim();
+            return Long.parseLong(out);
+        } catch (Throwable t) {
+            return 0;
         }
-        running = false;
+    }
+
+    /** 把日志文件的新内容送进控制台（stdout 已经落到文件，不再有管道）。 */
+    private void startTail() {
+        if (tailThread != null && tailThread.isAlive()) return;
+        tailThread = new Thread(new Runnable() {
+            @Override public void run() {
+                long off;
+                // 先把最近的日志铺上：接管时控制台不是空的，刚启动时也能看到启动横幅
+                try {
+                    String recent = ShizukuShell.sh("tail -n 400 " + shq(logPath()) + " 2>/dev/null");
+                    for (String l : recent.split("\n")) if (!l.isEmpty()) addLog(l);
+                } catch (Throwable ignored) {
+                }
+                off = remoteSize(logPath());
+                while (true) {
+                    try {
+                        Thread.sleep(700);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                    long size = remoteSize(logPath());
+                    if (size < off) off = 0;      // 日志被重写
+                    if (size <= off) {
+                        if (!running && findServerPid() == 0) return;
+                        continue;
+                    }
+                    try {
+                        String chunk = ShizukuShell.sh("tail -c +" + (off + 1) + " " + shq(logPath()));
+                        if (chunk != null && !chunk.isEmpty()) {
+                            for (String l : chunk.split("\n")) if (!l.isEmpty()) addLog(l);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    off = size;
+                    if (!running && findServerPid() == 0) return;
+                }
+            }
+        }, "bds-tail");
+        tailThread.setDaemon(true);
+        tailThread.start();
+    }
+
+    /** 进程监控：pid 没了就收尾（分离启动没有 waitFor 可用）。 */
+    private void startMonitor() {
+        if (monitorThread != null && monitorThread.isAlive()) return;
+        monitorThread = new Thread(new Runnable() {
+            @Override public void run() {
+                while (true) {
+                    try {
+                        Thread.sleep(2000);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                    if (!running) return;
+                    if (findServerPid() != 0) continue;
+                    running = false;
+                    stopping = false;
+                    adopted = false;
+                    externalPid = 0;
+                    PlayerTracker.markServerStopped();
+                    addLog(I18n.t("[进程结束] 服务端已退出"));
+                    return;
+                }
+            }
+        }, "bds-monitor");
+        monitorThread.setDaemon(true);
+        monitorThread.start();
+    }
+
+    /** 接管正在运行的服务端：置运行态、恢复控制台命令、铺上最近的日志。 */
+    private void adopt(int pid) {
+        adopted = true;
+        externalPid = pid;
+        running = true;
         stopping = false;
-        PlayerTracker.markServerStopped();
-        addLog(I18n.t("[进程结束] exit code ") + code);
+        lastFifoOk = fifoReady();
+        startTime = System.currentTimeMillis();
+        addLog(I18n.t("[接管] 已连接正在运行的服务端（PID ") + pid + "）"
+                + (lastFifoOk ? I18n.t("，控制台可用") : I18n.t("，但控制台通道缺失，指令不可用")));
+        startTail();
+        startMonitor();
+    }
+
+    /** 控制台通道是否就绪：文件在、且还有 tail -f 在喂服务端。 */
+    private boolean fifoReady() {
+        try {
+            String ok = ShizukuShell.sh("test -f " + shq(fifoPath()) + " && echo 1 || echo 0").trim();
+            if (!"1".equals(ok)) return false;
+            String tails = ShizukuShell.sh("ps -A -o ARGS 2>/dev/null | grep -c '[.]console.in' || true").trim();
+            int n = 0;
+            try { n = Integer.parseInt(tails); } catch (Throwable ignored) { }
+            return n > 0;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     public synchronized void stop() {
-        if (!running && externalPid > 0) {
-            stopExternal();
-            return;
-        }
-        if (!running || stopping) return;
+        if (!isRunning() || stopping) return;
         stopping = true;
         addLog(I18n.t("[停止] 正在发送 stop ..."));
-        try {
-            if (stdin != null) {
-                stdin.write("stop\n");
-                stdin.flush();
-            }
-        } catch (Throwable t) {
-            addLog(I18n.t("[停止] 写入失败：") + t.getMessage());
-        }
-        final Process p = process;
+        boolean sent = sendRaw("stop");
+        if (!sent) addLog(I18n.t("[停止] 控制台通道不可用，改用信号结束"));
         Thread killer = new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    Thread.sleep(12000);
-                    if (running && p != null) {
-                        addLog(I18n.t("[停止] 12 秒未退出，强制结束"));
-                        p.destroy();
+                    Thread.sleep(sent ? 12000 : 500);
+                    if (running && findServerPid() != 0) {
+                        addLog(I18n.t("[停止] 未退出，发送 TERM"));
+                        ShizukuShell.sh("kill -TERM $(pidof bedrock_server) 2>/dev/null");
+                        Thread.sleep(3000);
+                        if (findServerPid() != 0) {
+                            addLog(I18n.t("[停止] 仍在运行，强杀"));
+                            ShizukuShell.sh("kill -9 $(pidof bedrock_server) 2>/dev/null");
+                        }
                     }
-                } catch (InterruptedException ignored) {
+                } catch (Throwable ignored) {
                 }
             }
         }, "bds-killer");
@@ -282,15 +382,26 @@ public final class ServerManager {
     }
 
     public synchronized boolean send(String command) {
-        if (!running || stdin == null) return false;
-        try {
-            stdin.write(command);
-            stdin.write("\n");
-            stdin.flush();
+        if (!isRunning()) return false;
+        if (sendRaw(command)) {
             addLog("> " + command);
             return true;
+        }
+        addLog(I18n.t("[控制台] 发送失败：控制台通道不可用"));
+        return false;
+    }
+
+    /** 真正下发指令的动作（不发控制台回显，供 send 与 stop 复用）。 */
+    private boolean sendRaw(String command) {
+        if (command == null) return false;
+        String line = command.endsWith("\n") ? command : command + "\n";
+        try {
+            String cmd = "printf '%s' " + shq(line) + " >> " + shq(fifoPath());
+            ShizukuShell.sh(cmd);
+            lastFifoOk = true;
+            return true;
         } catch (Throwable t) {
-            addLog(I18n.t("[控制台] 发送失败：") + t.getMessage());
+            lastFifoOk = false;
             return false;
         }
     }
@@ -416,43 +527,48 @@ public final class ServerManager {
             }
         } catch (Throwable ignored) {
         }
-        Process p = process;
-        if (p == null) return;
-        try {
-            p.waitFor(timeoutSec, java.util.concurrent.TimeUnit.SECONDS);
-        } catch (Throwable ignored) {
-        }
-        if (running) {
+        long deadline = System.currentTimeMillis() + timeoutSec * 1000L;
+        while (System.currentTimeMillis() < deadline && findServerPid() != 0) {
             try {
-                p.destroy();
+                Thread.sleep(400);
+            } catch (InterruptedException e) {
+                break;
+            }
+        }
+        if (findServerPid() != 0) {
+            try {
+                ShizukuShell.sh("kill -TERM $(pidof bedrock_server) 2>/dev/null");
+                Thread.sleep(2000);
+                if (findServerPid() != 0) {
+                    ShizukuShell.sh("kill -9 $(pidof bedrock_server) 2>/dev/null");
+                }
             } catch (Throwable ignored) {
             }
         }
+        running = false;
+        stopping = false;
+        adopted = false;
+        externalPid = 0;
     }
 
     /**
-     * 看门狗：应用进程消失后（含被强杀 / 划掉任务），向 BDS 发送 SIGINT，
-     * 让服务端保存世界后退出，避免存档损坏。守护脚本挂在 shizuku shell 上，不依赖应用存活。
+     * 服务端与应用解耦：应用被强杀 / 崩溃后 BDS 继续运行，下次启动应用时由 detectExternal() 接管，
+     * 控制台指令通过 FIFO 恢复。正常退出仍由 onDestroy / onTaskRemoved 的 stopAndWait 优雅停服。
      */
-    public void startWatcher(int appPid) {
-        if (appPid <= 0) return;
-        try {
-            String cmd = "( while ps -A -o PID | grep -qw " + appPid + "; do sleep 2; done; "
-                    + "P=$(pidof bedrock_server); [ -n \"$P\" ] && kill -INT $P ) >/dev/null 2>&1 &";
-            ShizukuShell.sh(cmd);
-            addLog(I18n.t("[守护] 已启用：应用退出时自动停服"));
-        } catch (Throwable t) {
-            addLog(I18n.t("[守护] 启用失败：") + t.getMessage());
-        }
-    }
 
     public boolean isRunning() {
         return running || externalPid > 0;
     }
 
     /** 是否为外部遗留进程（应用重启后检测到，但没有 stdin 管道）。 */
+    /** 是否在跑（含接管来的进程）。 */
     public boolean isExternal() {
         return !running && externalPid > 0;
+    }
+
+    /** 是否为接管来的进程（自己启动的为 false）。 */
+    public boolean isAdopted() {
+        return adopted;
     }
 
     public int getExternalPid() {
@@ -465,24 +581,12 @@ public final class ServerManager {
             externalPid = 0;
             return;
         }
-        int pid = 0;
-        try {
-            // 只认精确进程名 bedrock_server（proot 包装的 cmdline 也含该词，不能匹配）
-            String out = ShizukuShell.sh("pidof bedrock_server 2>/dev/null").trim();
-            if (out.isEmpty()) {
-                out = ShizukuShell.sh("ps -A -o PID,NAME | awk '$2==\"bedrock_server\"{print $1; exit}'"
-                ).trim();
-            }
-            if (!out.isEmpty()) {
-                String first = out.split("\\s+")[0];
-                pid = Integer.parseInt(first);
-                // 二次确认：进程真的存在
-                String alive = ShizukuShell.sh("kill -0 " + pid + " 2>/dev/null && echo yes").trim();
-                if (!"yes".equals(alive)) pid = 0;
-            }
-        } catch (Throwable ignored) {
-        }
+        int pid = findServerPid();
         externalPid = pid;
+        if (pid > 0) {
+            // 有残留进程 → 直接接管，恢复「可下发指令」的状态
+            adopt(pid);
+        }
     }
 
     /** 停止外部遗留进程（TERM → 2 秒后 KILL）。 */
