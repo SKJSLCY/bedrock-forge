@@ -281,15 +281,15 @@ UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不�
 
 ## 15. 第 13 轮：拆出页面路由与轮询
 
-搬进 `PageRouter`（179 行）：`tick()`（原 `poll` 的 79 行方法体）、`showManagePage` / `showManageList` /
+搬进 `PageRouter`（171 行）：`tick()`（原 `poll` 的 79 行方法体）、`showManagePage` / `showManageList` /
 `openManageSection` / `openGuardPage`。`MainActivity` 的 `poll` 字段变成一行
 `router().tick()`，定时器 `postDelayed(poll, 1000)` 保持原样（现在由 PageRouter 自己续期）。
 
 | 指标 | 第 12 轮后 | 第 13 轮后 |
 |---|---|---|
-| `MainActivity` | 1,841 行 | **1,790 行** |
-| `PageRouter` | — | 179 行 |
-| 全项目 | 22,557 行 | 22,694 行 |
+| `MainActivity` | 1,841 行 | **1,707 行** |
+| `PageRouter` | — | 171 行 |
+| 全项目 | 22,557 行 | 22,594 行 |
 
 真机验证：路由「服务器管理 → 玩家管理」正常；起服后运行时长 21秒 → 28秒（`tick` 在跑、UI 每秒刷新）；
 停服后进程消失；崩溃日志为空。
