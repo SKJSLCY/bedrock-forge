@@ -738,19 +738,11 @@ public class DeploySectionView extends LinearLayout {
     }
 
     private int compareBds(String a, String b) {
-        String[] x = a.split("\\.");
-        String[] y = b.split("\\.");
-        for (int i = 0; i < Math.max(x.length, y.length); i++) {
-            int xi = i < x.length ? parseIntPart(x[i]) : 0;
-            int yi = i < y.length ? parseIntPart(y[i]) : 0;
-            if (xi != yi) return xi < yi ? -1 : 1;
-        }
-        return 0;
+        return Versions.compare(a, b);
     }
 
     private int parseIntPart(String s) {
-        try { return Integer.parseInt(s.replaceAll("[^0-9]", "")); }
-        catch (Throwable t) { return 0; }
+        return Versions.part(s);
     }
 
     private void showVersionList(List<String> versions) {

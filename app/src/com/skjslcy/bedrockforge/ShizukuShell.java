@@ -23,6 +23,11 @@ public final class ShizukuShell {
     private ShizukuShell() {
     }
 
+    /** 单引号转义，拼 shell 命令用（原来 8 个类各写了一份）。 */
+    public static String q(String s) {
+        if (s == null) return "''";
+        return "'" + s.replace("'", "'\\''") + "'";
+    }
     public static String read(String path) throws Exception {
         return exec(new String[]{"sh", "-c", "cat " + quote(path)}, env(), WORK_DIR, null);
     }

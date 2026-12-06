@@ -469,14 +469,7 @@ public class PlayerSectionView extends ScrollView {
     }
 
     private int compareVersion(String a, String b) {
-        String[] x = a == null ? new String[0] : a.split("\\.");
-        String[] y = b == null ? new String[0] : b.split("\\.");
-        for (int i = 0; i < Math.max(x.length, y.length); i++) {
-            int xi = i < x.length ? toInt(x[i]) : 0;
-            int yi = i < y.length ? toInt(y[i]) : 0;
-            if (xi != yi) return xi < yi ? -1 : 1;
-        }
-        return 0;
+        return Versions.compare(a, b);
     }
 
     private int toInt(String s) {

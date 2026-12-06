@@ -1,5 +1,7 @@
 package com.skjslcy.bedrockforge;
 
+import static com.skjslcy.bedrockforge.ShizukuShell.q;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -844,29 +846,15 @@ public final class DeployManager {
     }
 
     private static String normalizeVersion(String raw) {
-        if (raw == null) return "";
-        String v = raw.trim();
-        if (v.startsWith("26.")) v = "1." + v;
-        String[] p = v.split("\\.");
-        if (p.length == 3) v = v + ".0";
-        else if (p.length == 2) v = v + ".0.0";
-        return v.matches("\\d+\\.\\d+\\.\\d+\\.\\d+") ? v : "";
+        return Versions.normalize(raw);
     }
 
     private static int compareVersion(String a, String b) {
-        String[] x = a.split("\\.");
-        String[] y = b.split("\\.");
-        for (int i = 0; i < Math.max(x.length, y.length); i++) {
-            int xi = i < x.length ? parseIntSafe(x[i]) : 0;
-            int yi = i < y.length ? parseIntSafe(y[i]) : 0;
-            if (xi != yi) return xi < yi ? -1 : 1;
-        }
-        return 0;
+        return Versions.compare(a, b);
     }
 
     private static int parseIntSafe(String s) {
-        try { return Integer.parseInt(s.replaceAll("[^0-9]", "")); }
-        catch (Throwable t) { return 0; }
+        return Versions.part(s);
     }
 
     /**
@@ -984,7 +972,4 @@ public final class DeployManager {
         return "1".equals(ShizukuShell.sh("test -e " + q(path) + " && echo 1 || echo 0").trim());
     }
 
-    private static String q(String s) {
-        return "'" + s.replace("'", "'\\''") + "'";
-    }
 }

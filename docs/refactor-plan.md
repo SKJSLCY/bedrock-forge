@@ -20,7 +20,7 @@
 | 2 | **冷启动瘦身：页面按需构建**（首页必建，控制台/AI/设置首次点开再建） | 性能 | ✅ 本轮 |
 | 3 | 主线程 IO 治理：仍在 UI 线程的 shell / 文件调用全部移到 io 线程 | 性能 | ✅ 第 2 轮 |
 | 4 | 巨型类拆分：`MainActivity` 拆成「页面构建 / 轮询 / 动作」三块；`DeploySectionView` 按职责拆 | 可读性 | 待做 |
-| 5 | 公共设施抽取：`Shell`（统一超时与错误）、`Async`（io 线程 + 主线程回调）、`UiKit`（dp/文字/面板/弹窗/Toast） | 可读性 | 待做 |
+| 5 | 公共设施抽取：`Shell`（统一超时与错误）、`Async`（io 线程 + 主线程回调）、`UiKit`（dp/文字/面板/弹窗/Toast） | 可读性 | 🚧 第 3 轮先做了 shell 引号与版本比较 |
 | 6 | 重复流程合并：服务端 / addons / 世界 / 备份四条导入链路共用「复制 → 解压 → 落位 → 校验」 | 可读性 | 待做 |
 | 7 | 列表渲染增量化：玩家 / 备份 / 世界列表只更新变化行，不再整块重建 | 性能 | 待做 |
 | 8 | 常量集中：尺寸 / 颜色 / 时长从各 View 收拢到一处 | 可读性 | 待做 |
@@ -73,3 +73,21 @@ UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不�
 
 **经验**：改「页面可能不存在」这类前提时，要把所有遍历/取值点一起过一遍 —— 用
 `grep 'pages\['` + `grep 'for (View p : pages)'` 做清单，比凭印象找可靠。
+
+## 5. 第 3 轮：把「复制品」收敛成唯一实现
+
+审计发现的重复：
+
+| 重复项 | 原来 | 现在 |
+|---|---|---|
+| shell 单引号转义 | **8 个类各写一份** `q()`（`AddonsSectionView` / `Box64Installer` / `DeployManager` / `InstanceStore` / `OfflinePlayerData` / `PlayerDataEditor` / `ServerLogTail` / `WorldSectionView`），另有 `ServerManager.shq()` | 统一为 `ShizukuShell.q()`；8 处私有实现删除并改成 `import static …ShizukuShell.q;`（调用点一行不用改），`shq()` 改为一行委托 |
+| 版本号比较 / 取段 / 归一化 | `DeployManager.compareVersion + parseIntSafe + normalizeVersion`、`DeploySectionView.compareBds + parseIntPart`、`OfflinePlayerData.compareVersion`、`PlayerSectionView.compareVersion` —— 五套等价实现 | 新建 `Versions`（`compare` / `part` / `normalize`），五处全部改为一行委托 |
+
+**为什么要合并**：这几段是「各自能跑、但会悄悄漂移」的典型 —— 例如版本列表补洞那次，
+`compareVersion` 与 `compareBds` 的分支顺序不同，改一漏一就会出诡异排序。
+
+**代价说明**：行数几乎没变（22,125 → 22,161，新增 `Versions` 的 55 行被删减抵掉）。
+这一轮的收益不是行数，而是**每个逻辑只有一份**：以后修版本比较、修转义只需要动一个地方。
+
+**回归**：`build.ps1` 通过；装机后四个页签、服务器管理、服务端分区、新增实例 → 实例下载（版本列表仍为
+`66.1 / 65.1 / 63.1 / 62.1 / 60.4 …`）、服务器设置全部正常，崩溃日志为空。

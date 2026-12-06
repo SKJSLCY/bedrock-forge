@@ -1,5 +1,7 @@
 package com.skjslcy.bedrockforge;
 
+import static com.skjslcy.bedrockforge.ShizukuShell.q;
+
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -25,10 +27,6 @@ public final class InstanceStore {
     }
 
     private InstanceStore() {
-    }
-
-    private static String q(String s) {
-        return "'" + s.replace("'", "'\\''") + "'";
     }
 
     /** 扫描实例目录；只为已有目录补写 instance.json，不移动任何文件。 */

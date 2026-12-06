@@ -1,5 +1,7 @@
 package com.skjslcy.bedrockforge;
 
+import static com.skjslcy.bedrockforge.ShizukuShell.q;
+
 import android.app.Activity;
 import android.app.Dialog;
 import android.graphics.BitmapFactory;
@@ -608,10 +610,6 @@ public class WorldSectionView extends ScrollView {
             return false;
         }
         return true;
-    }
-
-    private String q(String s) {
-        return "'" + s.replace("'", "'\\''") + "'";
     }
 
     private void toast(String s) {

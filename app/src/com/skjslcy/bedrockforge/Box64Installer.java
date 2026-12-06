@@ -1,5 +1,7 @@
 package com.skjslcy.bedrockforge;
 
+import static com.skjslcy.bedrockforge.ShizukuShell.q;
+
 import android.content.Context;
 import android.content.res.AssetManager;
 
@@ -180,7 +182,4 @@ public final class Box64Installer {
         return ShizukuShell.sh(prootPrefix(base, rootfs) + "/bin/bash -lc " + q(c));
     }
 
-    private static String q(String s) {
-        return "'" + s.replace("'", "'\\''") + "'";
-    }
 }

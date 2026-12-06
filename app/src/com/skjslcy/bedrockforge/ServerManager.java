@@ -233,8 +233,9 @@ public final class ServerManager {
         return false;
     }
 
+    /** 统一走 ShizukuShell.q（原来是本类的私有副本）。 */
     private static String shq(String s) {
-        return "'" + s.replace("'", "'\\''") + "'";
+        return ShizukuShell.q(s);
     }
 
     /** 控制台通道：分离启动后靠这个文件下发指令（tail -f 把它喂给服务端 stdin）。 */

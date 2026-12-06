@@ -1,5 +1,7 @@
 package com.skjslcy.bedrockforge;
 
+import static com.skjslcy.bedrockforge.ShizukuShell.q;
+
 import android.app.Activity;
 import android.app.Dialog;
 import android.graphics.drawable.ColorDrawable;
@@ -84,10 +86,6 @@ public class AddonsSectionView extends ScrollView {
         col.addView(head, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         refresh();
-    }
-
-    private static String q(String s) {
-        return "'" + s.replace("'", "'\\''") + "'";
     }
 
     private String levelName() {

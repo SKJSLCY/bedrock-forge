@@ -1,5 +1,7 @@
 package com.skjslcy.bedrockforge;
 
+import static com.skjslcy.bedrockforge.ShizukuShell.q;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
@@ -887,10 +889,6 @@ final class PlayerDataEditor {
 
     private static long intOf(NbtCodec.Tag t) {
         return t == null || !(t.value instanceof Number) ? 0 : ((Number) t.value).longValue();
-    }
-
-    private static String q(String s) {
-        return "'" + s.replace("'", "'\\''") + "'";
     }
 
     private void toast(String s) {

@@ -1,5 +1,7 @@
 package com.skjslcy.bedrockforge;
 
+import static com.skjslcy.bedrockforge.ShizukuShell.q;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 
@@ -32,10 +34,6 @@ final class ServerLogTail {
     private static final int CHUNK = 4 * 1024 * 1024;
 
     private ServerLogTail() {
-    }
-
-    private static String q(String s) {
-        return "'" + s.replace("'", "'\\''") + "'";
     }
 
     private static SharedPreferences prefs(Context c) {

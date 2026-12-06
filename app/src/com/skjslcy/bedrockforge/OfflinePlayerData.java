@@ -1,5 +1,7 @@
 package com.skjslcy.bedrockforge;
 
+import static com.skjslcy.bedrockforge.ShizukuShell.q;
+
 import android.content.Context;
 
 import java.io.File;
@@ -89,10 +91,6 @@ final class OfflinePlayerData {
             "expDropEnabled", "Sleeping", "Sneaking", "Sitting", "OnGround"));
 
     private OfflinePlayerData() {
-    }
-
-    private static String q(String s) {
-        return "'" + s.replace("'", "'\\''") + "'";
     }
 
     private static volatile boolean cancelRequested = false;
@@ -539,15 +537,7 @@ final class OfflinePlayerData {
     }
 
     static int compareVersion(String a, String b) {
-        String[] x = a.replaceAll("[^0-9.]", "").split("\\.");
-        String[] y = b.replaceAll("[^0-9.]", "").split("\\.");
-        int n = Math.max(x.length, y.length);
-        for (int i = 0; i < n; i++) {
-            int xi = i < x.length && !x[i].isEmpty() ? Integer.parseInt(x[i]) : 0;
-            int yi = i < y.length && !y[i].isEmpty() ? Integer.parseInt(y[i]) : 0;
-            if (xi != yi) return xi > yi ? 1 : -1;
-        }
-        return 0;
+        return Versions.compare(a, b);
     }
 
     /** 缓存目录里的两个标记文件（不参与文件比对与清理）。 */
