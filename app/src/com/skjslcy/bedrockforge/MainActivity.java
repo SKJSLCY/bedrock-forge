@@ -67,7 +67,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     private Runnable splashFinish;
     boolean agreementFlowStarted;
     private long splashStart;
-    private final View[] pages = new View[4];
+    final View[] pages = new View[4];
     final LinearLayout[] navSlots = new LinearLayout[4];
     final MinecraftUi.PixelIconView[] navIcons = new MinecraftUi.PixelIconView[4];
     final TextView[] navLabels = new TextView[4];
@@ -82,7 +82,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     TextView homeGuideText;
     Button homeGuideRuntimeBtn;
     Button homeGuideServerBtn;
-    private int lastDeployVersion = 0;    View manageList;
+    int lastDeployVersion = 0;    View manageList;
     TextView manageTitle;
     boolean manageSectionOpen = false;
     final Button[] manageButtons = new Button[9];
@@ -109,7 +109,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     TextView oreTitle;
     TextView oreBack;
     /** 直接切到「玩家管理」分区（守护系统返回用，绕过准入判定）。 */
-    private void backToPlayerSection() {
+    void backToPlayerSection() {
         subPageBack = null;
         if (settingsPage != null) settingsPage.setVisibility(View.GONE);
         for (View pg : pages) if (pg != null) pg.setVisibility(View.GONE);
@@ -185,17 +185,17 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     volatile String lanIp = null;
     volatile boolean serverReady = false;
     private long lastLogTailAt;
-    private long lastListAt;
+    long lastListAt;
     private volatile boolean logTailBusy;
-    private boolean lastServerRunning;
-    private long lastFetch = 0L;
+    boolean lastServerRunning;
+    long lastFetch = 0L;
     long nextTpsQuery = 0L;
     long pendingTpsAt = 0L;
     long lastGametimeTicks = -1L;
     long lastGametimeAt = 0L;
     int tps = 0;
 
-    private long lastDeviceSampleAt = 0;
+    long lastDeviceSampleAt = 0;
     long lastPlayersProbeAt = 0;
     /** 守护系统专用执行器：保证踢人指令不被读档/网络任务阻塞。 */
     final java.util.concurrent.ExecutorService guardExec =
@@ -211,7 +211,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     int consoleRenderedCount = 0;
     /** 上次读到的 online-mode，供属性缓存命中时复用。 */
     private boolean lastCfgOnline = false;
-    private long lastExternalCheckAt = 0;
+    long lastExternalCheckAt = 0;
     /** 本次启动时日志文件的字节位置：只解析这之后的行，避免读到上一轮的在线人数。 */
     volatile long logStartOffset = -1;
     private long lastPropsAt = 0;
@@ -230,84 +230,11 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
 
 
     final Runnable poll = new Runnable() {
-        @Override
-        public void run() {
-            long now = System.currentTimeMillis();
-            // 设备指标：IO 线程采样，2 秒一次，避免主线程每秒读 /proc
-            if (now - lastDeviceSampleAt >= 1000) {
-                lastDeviceSampleAt = now;
-                io.execute(new Runnable() {
-                    @Override public void run() {
-                        DeviceMonitor.get().sample(MainActivity.this);
-                    }
-                });
-            }
-            sampleTps(now);
-            updateState();
-            probePlayers(ServerManager.get().isRunning());
-            if (now - guardPages().lastWhitelistSweepAt > 2000) {
-                guardPages().lastWhitelistSweepAt = now;
-                if (AppWhitelist.mode(MainActivity.this) != AppWhitelist.OFF) guardPages().sweepWhitelist();
-            }
-            if (now - lastExternalCheckAt > 5000) {
-                lastExternalCheckAt = now;
-                io.execute(new Runnable() {
-                    @Override public void run() {
-                        ServerManager.get().detectExternal();
-                    }
-                });
-            }
-            updateLogs();
-            int deployVersion = DeployState.completionVersion();
-            if (deployVersion != lastDeployVersion) {
-                lastDeployVersion = deployVersion;
-                refreshHomeDeployState();
-                refreshManageGating();
-            }
-            if (now - lastFetch > 3000) {
-                lastFetch = now;
-                fetchStatus();
-            }
-            boolean nowRunning = ServerManager.get().isRunning();
-            if (nowRunning != lastServerRunning) {
-                ScreenOnManager.apply(MainActivity.this);
-            }
-            if (nowRunning && !lastServerRunning) {
-                markLogStart();
-                io.execute(new Runnable() {
-                    @Override public void run() {
-                        PlayerMapping.refreshBaseline(MainActivity.this);
-                    }
-                });
-            }
-            if (lastServerRunning && !nowRunning) {
-                io.execute(new Runnable() {
-                    @Override public void run() {
-                        try {
-                            ServerLogTail.tail(MainActivity.this);
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                });
-            }
-            lastServerRunning = nowRunning;
-            final String bindName = PlayerTracker.pollPendingBind();
-            if (bindName != null) {
-                io.execute(new Runnable() {
-                    @Override public void run() {
-                        PlayerMapping.learn(MainActivity.this, bindName);
-                    }
-                });
-            }
-            if (now - lastListAt > 15000) {
-                lastListAt = now;
-                if (ServerManager.get().isRunning()) {
-                    ServerManager.get().send("list");
-                }
-            }
-            handler.postDelayed(this, 1000);
+        @Override public void run() {
+            router().tick();
         }
     };
+
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -1349,6 +1276,30 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         super.onActivityResult(requestCode, resultCode, data);
     }
 
+    /** 页面路由与每秒轮询（实现在 PageRouter）。 */
+    private PageRouter router;
+
+    PageRouter router() {
+        if (router == null) router = new PageRouter(this);
+        return router;
+    }
+
+    void showManagePage() {
+        router().showManagePage();
+    }
+
+    void showManageList() {
+        router().showManageList();
+    }
+
+    void openManageSection(int index) {
+        router().openManageSection(index);
+    }
+
+    public void openGuardPage() {
+        router().openGuardPage();
+    }
+
     /** 生命周期与权限回调（实现在 AppLifecycle）。 */
     private AppLifecycle lifecycle;
 
@@ -1373,23 +1324,23 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return shellPages().buildSettingsPage();
     }
 
-    private View buildPlaceholder(int index) {
+    View buildPlaceholder(int index) {
         return shellPages().buildPlaceholder(index);
     }
 
-    private void setHotbarActive(int index) {
+    void setHotbarActive(int index) {
         shellPages().setHotbarActive(index);
     }
 
-    private void refreshManageGating() {
+    void refreshManageGating() {
         shellPages().refreshManageGating();
     }
 
-    private boolean manageAllowed(int index) {
+    boolean manageAllowed(int index) {
         return shellPages().manageAllowed(index);
     }
 
-    private String manageDeniedReason(int index) {
+    String manageDeniedReason(int index) {
         return shellPages().manageDeniedReason(index);
     }
 
@@ -1405,7 +1356,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return homePage().buildHome();
     }
 
-    private void refreshHomeDeployState() {
+    void refreshHomeDeployState() {
         homePage().refreshHomeDeployState();
     }
 
@@ -1457,7 +1408,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return consolePage().buildConsole();
     }
 
-    private void updateLogs() {
+    void updateLogs() {
         consolePage().updateLogs();
     }
 
@@ -1469,11 +1420,11 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return statusPoller;
     }
 
-    private void updateState() {
+    void updateState() {
         statusPoller().updateState();
     }
 
-    private void probePlayers(boolean running) {
+    void probePlayers(boolean running) {
         statusPoller().probePlayers(running);
     }
 
@@ -1481,7 +1432,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return statusPoller().readyFallback(m);
     }
 
-    private void markLogStart() {
+    void markLogStart() {
         statusPoller().markLogStart();
     }
 
@@ -1489,7 +1440,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return statusPoller().formatDuration(ms);
     }
 
-    private void sampleTps(long now) {
+    void sampleTps(long now) {
         statusPoller().sampleTps(now);
     }
 
@@ -1538,24 +1489,19 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     }
 
     /** 守护系统 / 拦截记录两个二级页的构建（搬到了 GuardPages）。 */
-    private GuardPages guardPages;
+    GuardPages guardPages;
 
-    private GuardPages guardPages() {
+    GuardPages guardPages() {
         if (guardPages == null) guardPages = new GuardPages(this);
         return guardPages;
     }
 
-    private View buildGuardPage() {
+    View buildGuardPage() {
         return guardPages().buildGuardPage();
     }
 
     private View buildGuardLogsPage() {
         return guardPages().buildGuardLogsPage();
-    }
-    public void openGuardPage() {
-        showSettingsSubPage(I18n.t("守护系统"), buildGuardPage(), new Runnable() {
-            @Override public void run() { backToPlayerSection(); }
-        });
     }
 
 
@@ -1780,15 +1726,6 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return scroll;
     }
 
-    void showManagePage() {
-        if (oreBack != null) oreBack.setVisibility(View.VISIBLE);
-        if (oreTitle != null) oreTitle.setText(I18n.t("服务器管理"));
-        for (View p : pages) if (p != null) p.setVisibility(View.GONE);
-        managePage.setVisibility(View.VISIBLE);
-        currentPage = 4;
-        manageTitle.setText(I18n.t("服务器管理"));
-        showManageList();
-    }
 
 
 
@@ -1802,71 +1739,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     }
 
 
-    void showManageList() {
-        manageSectionOpen = false;
-        if (manageTitle != null) manageTitle.setText(I18n.t("服务器管理"));
-        if (manageList.getParent() != null) {
-            ((ViewGroup) manageList.getParent()).removeView(manageList);
-        }
-        manageHost.removeAllViews();
-        manageHost.addView(manageList, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        setHotbarActive(0);
-        refreshManageGating();
-    }
 
-    void openManageSection(int index) {
-        if (!ShizukuGate.ensure(this, I18n.t("服务器管理"))) return;
-        if (!manageAllowed(index)) {
-            toast(manageDeniedReason(index));
-            return;
-        }
-        manageSectionOpen = true;
-        if (manageTitle != null) manageTitle.setText(I18n.t(MANAGE_LABELS[index]));
-        manageHost.removeAllViews();
-        String label = MANAGE_LABELS[index];
-        View section = null;
-        if ("服务端".equals(label)) {
-            section = new DeploySectionView(this, DeployManager.TYPE_SERVER, this);
-        } else if ("运行环境".equals(label)) {
-            section = new DeploySectionView(this, DeployManager.TYPE_RUNTIME, this);
-        } else if ("addons管理".equals(label)) {
-            section = new AddonsSectionView(this, this);
-        } else if ("服务器设置".equals(label)) {
-            ServerSettingsView view = new ServerSettingsView(this, new Runnable() {
-                @Override public void run() { showManageList(); }
-            }, new ServerSettingsView.OnSaved() {
-                @Override public void onSaved(Map<String, String> values) {
-                    try {
-                        if (values.containsKey("server-port")) {
-                            port = Integer.parseInt(values.get("server-port").trim());
-                        }
-                        if (values.containsKey("level-name")) {
-                            String ln = values.get("level-name").trim();
-                            if (!ln.isEmpty()) worldName = ln;
-                        }
-                        ServerManager.get().setPort(port);
-                    } catch (Throwable ignored) {
-                    }
-                }
-            });
-            section = view;
-        } else if ("备份".equals(label)) {
-            section = new BackupSectionView(this, this);
-        } else if ("存档管理".equals(label)) {
-            section = new WorldSectionView(this, this);
-        } else if ("玩家管理".equals(label)) {
-            section = new PlayerSectionView(this);
-        }
-        if (section != null) {
-            manageHost.addView(section, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        } else {
-            manageHost.addView(buildPlaceholder(index), new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        }
-        setHotbarActive(0);
-    }
 
 
 
@@ -1989,7 +1862,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
 
     /** 控制台是否已贴近底部；只有贴近时才自动跟随新日志。 */
 
-    private void fetchStatus() {
+    void fetchStatus() {
         final boolean running = ServerManager.get().isRunning();
         io.execute(new Runnable() {
             @Override

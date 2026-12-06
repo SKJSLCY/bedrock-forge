@@ -278,3 +278,24 @@ UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不�
    `new Runnable() { public void run() }` 一起改坏，出现 `onDestroy() {` 这种缺返回类型的签名；
 2. `super.onXxx()` 在新类里无处可指，要么保留 Activity 的 override 里直接调 super，要么加
    `superOnXxx()` 桥接（本轮用的后者）。
+
+## 15. 第 13 轮：拆出页面路由与轮询
+
+搬进 `PageRouter`（179 行）：`tick()`（原 `poll` 的 79 行方法体）、`showManagePage` / `showManageList` /
+`openManageSection` / `openGuardPage`。`MainActivity` 的 `poll` 字段变成一行
+`router().tick()`，定时器 `postDelayed(poll, 1000)` 保持原样（现在由 PageRouter 自己续期）。
+
+| 指标 | 第 12 轮后 | 第 13 轮后 |
+|---|---|---|
+| `MainActivity` | 1,841 行 | **1,790 行** |
+| `PageRouter` | — | 179 行 |
+| 全项目 | 22,557 行 | 22,694 行 |
+
+真机验证：路由「服务器管理 → 玩家管理」正常；起服后运行时长 21秒 → 28秒（`tick` 在跑、UI 每秒刷新）；
+停服后进程消失；崩溃日志为空。
+
+**这一轮多花了几次尝试，教训值得记**：
+1. 从 `Runnable` 字段里抽方法体，要按**花括号平衡**取 `run()` 的体，正则一把梭会把 `};` 一起带进来；
+2. 自动补 `a.` 前缀的脚本在**名字列表为空**时会退化成「给每个词加前缀」，把整个文件写成 `a.package a.import` ——
+   必须先断言 `names` 非空再动手，出问题直接 `git checkout` 回滚重来；
+3. 轮询体里的 `postDelayed(poll, 1000)` 搬到新类后要改成 `postDelayed(a.poll, 1000)`（否则传的是 MainActivity 本身）。
