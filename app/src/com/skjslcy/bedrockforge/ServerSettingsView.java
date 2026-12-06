@@ -303,6 +303,10 @@ public class ServerSettingsView extends LinearLayout {
         warning.setPadding(dp(2), dp(4), dp(2), dp(6));
 
         final java.util.Set<String> supported = supportedKeys();
+        // server.properties 里已经有这个键，就一定要显示出来。
+        // 否则一旦写过 key=（空值），BDS 启动日志里的有效配置会漏掉这一项，
+        // 这里就会把它当成「当前版本不支持」而永久隐藏。
+        if (!supported.isEmpty()) supported.addAll(values.keySet());
         int hidden = 0;
         String section = null;
         LinearLayout panel = null;
@@ -474,15 +478,31 @@ public class ServerSettingsView extends LinearLayout {
             return;
         }
         final Map<String, String> updates = new LinkedHashMap<>();
+        int kept = 0;
         for (Spec spec : specs) {
             if (spec.type.equals(TEXT) || spec.type.equals(NUMBER) || spec.type.equals(DECIMAL)) {
                 EditText edit = editors.get(spec.key);
-                if (edit != null) updates.put(spec.key, edit.getText().toString().trim());
+                if (edit == null) continue;
+                String v = edit.getText().toString().trim();
+                boolean numeric = spec.type.equals(NUMBER) || spec.type.equals(DECIMAL);
+                if (numeric && !isNumeric(v, spec.type.equals(DECIMAL))) {
+                    // 数值类留空或不合法：不要写 key=（BDS 会丢掉这一项，重启后设置页就再也看不到它）
+                    String keep = values.get(spec.key);
+                    if (keep == null || keep.trim().isEmpty()) keep = spec.def;
+                    if (keep != null && !keep.trim().isEmpty()) {
+                        updates.put(spec.key, keep);
+                        edit.setText(keep);
+                    }
+                    kept++;
+                    continue;
+                }
+                updates.put(spec.key, v);
             } else {
                 String v = values.get(spec.key);
                 if (v != null) updates.put(spec.key, v);
             }
         }
+        final int keptCount = kept;
 
         saveBtn.setEnabled(false);
         saveBtn.setText(I18n.t("保存中…"));
@@ -505,7 +525,9 @@ public class ServerSettingsView extends LinearLayout {
                             parse(finalCheck);
                             saveBtn.setEnabled(true);
                             saveBtn.setText(I18n.t("保存设置"));
-                            Toast.makeText(activity, I18n.t("已保存，下次启动生效"), Toast.LENGTH_SHORT).show();
+                            Toast.makeText(activity, keptCount > 0
+                                    ? I18n.t("已保存，下次启动生效") + I18n.t("；留空已恢复原值的项数：") + keptCount
+                                    : I18n.t("已保存，下次启动生效"), Toast.LENGTH_SHORT).show();
                             AppLog.add(I18n.t("[设置] 保存 ") + updates.size() + I18n.t(" 项"));
                             if (onSaved != null) onSaved.onSaved(updates);
                         }
@@ -550,6 +572,12 @@ public class ServerSettingsView extends LinearLayout {
             if (i < out.size() - 1) sb.append('\n');
         }
         return sb.toString();
+    }
+
+    /** 数值类字段是否合法：NUMBER 只允许整数，DECIMAL 允许小数。 */
+    private static boolean isNumeric(String s, boolean decimal) {
+        if (s == null || s.isEmpty()) return false;
+        return decimal ? s.matches("-?\\d+(\\.\\d+)?") : s.matches("-?\\d+");
     }
 
     private static boolean parseBool(String s) {
