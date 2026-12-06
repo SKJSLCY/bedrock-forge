@@ -71,7 +71,7 @@ public class AddonsSectionView extends ScrollView {
         status = MinecraftUi.text(activity, "正在读取…", 8.5f, MinecraftUi.PANEL_MUTED, false);
         status.setPadding(0, dp(6), 0, 0);
         head.addView(status);
-        Button imp = new MinecraftUi.McButton(activity, "导入 addon（.mcpack / .zip）");
+        Button imp = new MinecraftUi.McButton(activity, "导入 addon（.mcpack / .mcaddon / .zip）");
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
         ilp.topMargin = dp(6);
@@ -450,46 +450,29 @@ public class AddonsSectionView extends ScrollView {
                 } finally {
                     pd.dismiss();
                 }
-                String find = ShizukuShell.sh("find " + q(stage) + " -maxdepth 3 -name manifest.json"
-                        + " | head -n 1").trim();
-                if (find.isEmpty()) throw new Exception(I18n.t("压缩包里没有 manifest.json"));
-                String root = find.substring(0, find.lastIndexOf('/'));
-                String manifest = ShizukuShell.read(find);
-                JSONObject m = new JSONObject(manifest);
-                JSONObject header = m.optJSONObject("header");
-                String uuid = header == null ? "" : header.optString("uuid", "");
-                String packName = header == null ? "" : header.optString("name", "");
-                if (packName.isEmpty()) packName = src.name.replaceAll("\\.[^.]+$", "");
-                JSONArray modules = m.optJSONArray("modules");
-                boolean resource = false;
-                boolean script = false;
-                if (modules != null) {
-                    for (int i = 0; i < modules.length(); i++) {
-                        JSONObject mod = modules.optJSONObject(i);
-                        if (mod == null) continue;
-                        String type = mod.optString("type", "");
-                        if ("resources".equalsIgnoreCase(type)) resource = true;
-                        if ("script".equalsIgnoreCase(type) || "javascript".equalsIgnoreCase(type)) {
-                            script = true;
-                        }
-                    }
+                // .mcaddon 里可以有多套包（行为包 + 资源包），逐个识别并导入
+                java.util.List<String> packs = collectPackManifests(stage);
+                if (packs.isEmpty()) throw new Exception(I18n.t("压缩包里没有 manifest.json"));
+                int behavior = 0, resourceCnt = 0, scripts = 0;
+                StringBuilder names = new StringBuilder();
+                for (String manifestPath : packs) {
+                    String kind = importOnePack(manifestPath);
+                    if (kind == null) continue;
+                    if ("resource".equals(kind)) resourceCnt++;
+                    else if ("script".equals(kind)) { scripts++; behavior++; }
+                    else behavior++;
+                    String n = manifestPath.substring(manifestPath.lastIndexOf('/') + 1);
+                    if (names.length() > 0) names.append("、");
+                    if (names.length() < 60) names.append(manifestPath
+                            .substring(0, manifestPath.lastIndexOf('/')));
                 }
-                if (!resource && !script) {
-                    // 没有 resources 模块时按行为包处理；纯皮肤包不支持
-                }
-                String targetBase = resource ? "resource_packs" : "behavior_packs";
-                String safe = packName.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
-                if (safe.isEmpty()) safe = "addon-" + System.currentTimeMillis();
-                String dest = DeployManager.SERVER_DIR + "/" + targetBase + "/" + safe;
-                // 同一分区：mv 只是改名，不再 cp -a 复制一份整个包
-                ShizukuShell.sh("rm -rf " + q(dest) + "; mkdir -p " + q(DeployManager.SERVER_DIR + "/" + targetBase)
-                        + "; mv " + q(root) + " " + q(dest) + " || { mkdir -p " + q(dest)
-                        + "; cp -a " + q(root) + "/. " + q(dest) + "/; }");
-                ShizukuShell.sh("rm -f " + q(remote) + "; rm -rf " + q(stage) + " " + q(root) + " 2>/dev/null || true");
-                final String msg = I18n.t("已导入 ") + packName
-                        + (resource ? I18n.t("（资源包）") : (script ? I18n.t("（脚本行为包）") : I18n.t("（行为包）")))
-                        + "\nUUID：" + uuid;
-                AppLog.add(I18n.t("[addons] 导入 ") + packName + " -> " + targetBase);
+                ShizukuShell.sh("rm -f " + q(remote) + "; rm -rf " + q(stage) + " 2>/dev/null || true");
+                final int fb = behavior, fr = resourceCnt, fs = scripts;
+                final String msg = I18n.f("已导入 %d 个包（行为 %d / 资源 %d）",
+                        fb + fr, fb, fr)
+                        + (fs > 0 ? I18n.f("，其中脚本包 %d 个", fs) : "");
+                AppLog.add(I18n.f("[addons] 导入 %d 个包（行为 %d / 资源 %d）", fb + fr, fb, fr));
+
                 handler.post(() -> {
                     busy = false;
                     toast(msg);
@@ -519,4 +502,77 @@ public class AddonsSectionView extends ScrollView {
     private int dp(int v) {
         return UiKit.dp(activity, v);
     }
+
+    /** 解压目录里所有 manifest.json（.mcaddon 可能有多套包）；顺手展开嵌套的 .mcpack。 */
+    private java.util.List<String> collectPackManifests(String stage) {
+        java.util.List<String> list = new java.util.ArrayList<>();
+        try {
+            String nested = ShizukuShell.sh("find " + q(stage) + " -maxdepth 3 -name '*.mcpack' | head -n 20").trim();
+            if (!nested.isEmpty()) {
+                int idx = 0;
+                for (String p : nested.split("\n")) {
+                    if (p.trim().isEmpty()) continue;
+                    String sub = stage + "/__mcpack_" + (idx++);
+                    ShizukuShell.sh("mkdir -p " + q(sub) + "; unzip -o " + q(p.trim()) + " -d " + q(sub)
+                            + " >/dev/null 2>&1; rm -f " + q(p.trim()));
+                }
+            }
+            String out = ShizukuShell.sh("find " + q(stage) + " -maxdepth 4 -name manifest.json").trim();
+            if (out.isEmpty()) return list;
+            for (String line : out.split("\n")) {
+                String p = line.trim();
+                if (!p.isEmpty()) list.add(p);
+            }
+        } catch (Throwable ignored) {
+        }
+        return list;
+    }
+
+    /** 导入单个包，返回 resource / script / behavior，失败返回 null；同 UUID 的旧包先删掉。 */
+    private String importOnePack(String manifestPath) {
+        try {
+            String manifest = ShizukuShell.read(manifestPath);
+            org.json.JSONObject m = new org.json.JSONObject(manifest);
+            org.json.JSONObject header = m.optJSONObject("header");
+            String uuid = header == null ? "" : header.optString("uuid", "");
+            String packName = header == null ? "" : header.optString("name", "");
+            org.json.JSONArray modules = m.optJSONArray("modules");
+            boolean resource = false, script = false;
+            if (modules != null) {
+                for (int i = 0; i < modules.length(); i++) {
+                    org.json.JSONObject mod = modules.optJSONObject(i);
+                    if (mod == null) continue;
+                    String type = mod.optString("type", "");
+                    if ("resources".equalsIgnoreCase(type)) resource = true;
+                    if ("script".equalsIgnoreCase(type) || "javascript".equalsIgnoreCase(type)) script = true;
+                }
+            }
+            String targetBase = resource ? "resource_packs" : "behavior_packs";
+            String safe = packName.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+            if (safe.isEmpty()) safe = "addon-" + System.currentTimeMillis();
+            String root = manifestPath.substring(0, manifestPath.lastIndexOf('/'));
+            String dest = DeployManager.SERVER_DIR + "/" + targetBase + "/" + safe;
+            if (!uuid.isEmpty()) {
+                String dup = ShizukuShell.sh("grep -rl " + q(uuid) + " " + q(DeployManager.SERVER_DIR)
+                        + "/behavior_packs " + q(DeployManager.SERVER_DIR) + "/resource_packs 2>/dev/null"
+                        + " | head -n 5").trim();
+                for (String d : dup.split("\n")) {
+                    if (d.trim().isEmpty()) continue;
+                    String dir = d.trim().substring(0, d.trim().lastIndexOf('/'));
+                    ShizukuShell.sh("rm -rf " + q(dir));
+                    AppLog.add(I18n.f("[addons] 移除同 UUID 旧包：%s", dir));
+                }
+            }
+            ShizukuShell.sh("rm -rf " + q(dest) + "; mkdir -p "
+                    + q(DeployManager.SERVER_DIR + "/" + targetBase)
+                    + "; mv " + q(root) + " " + q(dest) + " || { mkdir -p " + q(dest)
+                    + "; cp -a " + q(root) + "/. " + q(dest) + "/; }");
+            AppLog.add(I18n.t("[addons] 导入 ") + packName + " -> " + targetBase);
+            return resource ? "resource" : (script ? "script" : "behavior");
+        } catch (Throwable t) {
+            AppLog.add(I18n.f("[addons] 导入失败 %s：%s", manifestPath, String.valueOf(t.getMessage())));
+            return null;
+        }
+    }
+
 }
