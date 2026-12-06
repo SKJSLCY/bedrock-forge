@@ -229,11 +229,6 @@ public final class DeployManager {
         }
     }
 
-    private static String detectBox64RuntimeVersion() {
-        String bx = detectBox64Version();
-        String os = detectUbuntuName();
-        return os + (bx.isEmpty() ? "" : " · " + bx);
-    }
 
     private static void ensureLayout() throws Exception {
         ShizukuShell.sh("mkdir -p " + q(SERVERS_DIR));

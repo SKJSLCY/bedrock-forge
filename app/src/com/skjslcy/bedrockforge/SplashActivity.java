@@ -82,13 +82,6 @@ public class SplashActivity extends Activity {
         handler.postDelayed(this::goMain, 200);
     }
 
-    private void goMain() {
-        if (started) return;
-        started = true;
-        startActivity(new Intent(this, MainActivity.class));
-        overridePendingTransition(0, 0);
-        finish();
-    }
 
     @Override
     protected void onDestroy() {
@@ -98,5 +91,13 @@ public class SplashActivity extends Activity {
 
     private int dp(float v) {
         return MinecraftUi.dp(this, v);
+    }
+
+    private void goMain() {
+        if (started) return;
+        started = true;
+        startActivity(new Intent(this, MainActivity.class));
+        overridePendingTransition(0, 0);
+        finish();
     }
 }

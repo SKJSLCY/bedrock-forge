@@ -662,9 +662,6 @@ final class LevelDbReader {
                 | ((b[off + 2] & 0xFF) << 16) | ((b[off + 3] & 0xFF) << 24);
     }
 
-    private static long readUInt32LE(byte[] b, int off) {
-        return readIntLE(b, off) & 0xFFFFFFFFL;
-    }
 
     static long readLongLE(byte[] b, int off) {
         long v = 0;

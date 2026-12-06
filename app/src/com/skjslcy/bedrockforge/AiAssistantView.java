@@ -142,7 +142,9 @@ final class AiAssistantView extends LinearLayout {
     }
 
     private void toast(String s) {
-        Toast.makeText(activity, s, Toast.LENGTH_SHORT).show();
+
+        UiKit.toast(activity, s);
+
     }
 
     // ------------------------------------------------------------ sessions
@@ -616,13 +618,6 @@ final class AiAssistantView extends LinearLayout {
         }
     }
 
-    private void finishOk() {
-        busy = false;
-        send.setEnabled(true);
-        persist();
-        updateStatus();
-        scrollBottom();
-    }
 
     private void finishWithError(String err) {
         busy = false;
@@ -824,5 +819,13 @@ final class AiAssistantView extends LinearLayout {
         } catch (Throwable ignored) {
         }
         return I18n.t("文件");
+    }
+
+    private void finishOk() {
+        busy = false;
+        send.setEnabled(true);
+        persist();
+        updateStatus();
+        scrollBottom();
     }
 }

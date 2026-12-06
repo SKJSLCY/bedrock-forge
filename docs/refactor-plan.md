@@ -24,7 +24,7 @@
 | 6 | 重复流程合并：服务端 / addons / 世界 / 备份四条导入链路共用「复制 → 解压 → 落位 → 校验」 | 可读性 | 待做 |
 | 7 | 列表渲染增量化：玩家 / 备份 / 世界列表只更新变化行，不再整块重建 | 性能 | 待做 |
 | 8 | 常量集中：尺寸 / 颜色 / 时长从各 View 收拢到一处 | 可读性 | 待做 |
-| 9 | 死代码与命名清理（未用字段、重复的 compareVersion 之类） | 可读性 | 待做 |
+| 9 | 死代码与命名清理（未用字段、重复的 compareVersion 之类） | 可读性 | ✅ 第 15 轮 |
 | 10 | 每轮回归：`build.ps1` → 装机 → 关键路径走查 → 耗时对比 → 文档 | 流程 | 每轮执行 |
 
 ## 2. 本轮完成：冷启动只构建首页
@@ -316,3 +316,32 @@ UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不�
 | 全项目 | 22,594 行 | 22,607 行 |
 
 真机验证：编译通过、装机后首页正常、崩溃日志为空。
+
+## 17. 第 15 轮：死代码清理 + Toast 统一
+
+**1）新建 `UiKit`**：`toast` / `toastLong` / `dp` 统一实现。原来 7 个 View 类各写一份
+`Toast.makeText(activity, s, LENGTH_SHORT).show()`，现在都改成 `UiKit.toast(activity, s)`。
+
+**2）删除 18 个确认无调用的私有方法**（脚本扫描：全工程 
+ame( 只出现 1 次 = 只有声明）：
+
+| 文件 | 删掉的方法 |
+|---|---|
+| MainActivity | `selectAiTab` `addChatMessage` `sendAiMessage` |
+| MinecraftUi | `oreBg` `minimalBg` `textStates` |
+| PlayerSectionView | `buildWhitelistPanel` `isWhitelisted` `isBanned` `toInt` `choose` |
+| PlayerDataEditor | `scalarDump` `applyRaw` |
+| 其它 | `doBackup` `detectBox64RuntimeVersion` `parseIntPart` `readUInt32LE` `loadIcon` |
+
+**误删后恢复 3 个**：`finishOk` / `showRisk` / `goMain` —— 它们不是被“调用”，而是作为
+**方法引用** `this::finishOk` 传给回调，扫描器只认 `name(` 所以漏了。这三处已从 git 恢复。
+
+| 指标 | 第 14 轮后 | 第 15 轮后 |
+|---|---|---|
+| 全项目 | 22,607 行 | **22,411 行**（−196） |
+| 文件数 | 69 | 70（+UiKit） |
+
+真机验证：编译通过；四个页签、管理页、设置页、首页均正常；崩溃日志为空。
+
+**教训（第 8 条）**：找死代码时，`this::method` 这种**方法引用**不会被 `name(` 匹配到；
+删除前应额外扫一遍 `::name`，或删完立刻编译验证（本轮就是靠编译兜住的）。

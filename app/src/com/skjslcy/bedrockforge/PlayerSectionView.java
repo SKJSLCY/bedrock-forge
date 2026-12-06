@@ -128,38 +128,6 @@ public class PlayerSectionView extends ScrollView {
         refresh();
     }
 
-    private LinearLayout buildWhitelistPanel() {
-        LinearLayout panel = MinecraftUi.panel(activity, "添加白名单");
-        panel.addView(MinecraftUi.text(activity,
-                I18n.t("白名单拦截的玩家不会出现在列表里，可在这里按名字直接添加。"),
-                8.5f, MinecraftUi.PANEL_MUTED, false));
-        final EditText input = MinecraftUi.terminalInput(activity, "玩家名，例如 Steve");
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        ilp.topMargin = dp(6);
-        panel.addView(input, ilp);
-        Button add = new MinecraftUi.McButton(activity, "添加");
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
-        alp.topMargin = dp(5);
-        panel.addView(add, alp);
-        add.setOnClickListener(v -> {
-            String name = input.getText().toString().trim();
-            if (!name.matches("[A-Za-z0-9_]{1,32}")) {
-                toast(I18n.t("请输入正确的玩家名（字母、数字、下划线）"));
-                return;
-            }
-            if (command("allowlist add \"" + name + "\"")) {
-                input.setText("");
-                toast(I18n.t("已发送白名单添加：") + name);
-            }
-        });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(8);
-        panel.setLayoutParams(lp);
-        return panel;
-    }
 
     private void refresh() {
         new Thread(() -> {
@@ -409,33 +377,7 @@ public class PlayerSectionView extends ScrollView {
         return false;
     }
 
-    private boolean isWhitelisted(String name) {
-        try {
-            String raw = ShizukuShell.read(DeployManager.SERVER_DIR + "/allowlist.json");
-            org.json.JSONArray arr = new org.json.JSONArray(raw);
-            for (int i = 0; i < arr.length(); i++) {
-                org.json.JSONObject o = arr.optJSONObject(i);
-                if (o == null) continue;
-                if (name.equalsIgnoreCase(o.optString("name"))) return true;
-            }
-        } catch (Throwable ignored) {
-        }
-        return false;
-    }
 
-    private boolean isBanned(String name) {
-        try {
-            String raw = ShizukuShell.read(DeployManager.SERVER_DIR + "/banned-players.json");
-            org.json.JSONArray arr = new org.json.JSONArray(raw);
-            for (int i = 0; i < arr.length(); i++) {
-                org.json.JSONObject o = arr.optJSONObject(i);
-                if (o == null) continue;
-                if (name.equalsIgnoreCase(o.optString("name"))) return true;
-            }
-        } catch (Throwable ignored) {
-        }
-        return false;
-    }
 
     private void confirm(String title, String message, final Runnable ok) {
         final Dialog d = new Dialog(activity);
@@ -472,10 +414,6 @@ public class PlayerSectionView extends ScrollView {
         return Versions.compare(a, b);
     }
 
-    private int toInt(String s) {
-        try { return Integer.parseInt(s.replaceAll("[^0-9]", "")); }
-        catch (Throwable t) { return 0; }
-    }
 
     private void manage(final PlayerTracker.Player p) {
         showManageDialog(p);
@@ -660,12 +598,6 @@ public class PlayerSectionView extends ScrollView {
         void onPick(String label);
     }
 
-    private void choose(String title, String[] items, final Pick pick) {
-        new AlertDialog.Builder(activity)
-                .setTitle(title)
-                .setItems(items, (d, which) -> pick.onPick(items[which]))
-                .show();
-    }
 
     private boolean command(String cmd) {
         boolean ok = ServerManager.get().send(cmd);
@@ -690,7 +622,9 @@ public class PlayerSectionView extends ScrollView {
     }
 
     private void toast(String s) {
-        Toast.makeText(activity, s, Toast.LENGTH_SHORT).show();
+
+        UiKit.toast(activity, s);
+
     }
 
     private int dp(int v) {

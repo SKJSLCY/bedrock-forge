@@ -342,6 +342,8 @@ public class PermissionView extends LinearLayout {
     }
 
     private void toast(String s) {
-        Toast.makeText(activity, s, Toast.LENGTH_SHORT).show();
+
+        UiKit.toast(activity, s);
+
     }
 }

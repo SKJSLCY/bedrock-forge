@@ -200,25 +200,6 @@ public class WorldSectionView extends ScrollView {
 
 
 
-    private void loadIcon(String name, ImageView view) {
-        new Thread(() -> {
-            try {
-                String[] candidates = {"world_icon.jpeg", "world_icon.jpg", "world_icon.png"};
-                for (String f : candidates) {
-                    String src = DeployManager.SERVER_DIR + "/worlds/" + name + "/" + f;
-                    if (!ShizukuShell.sh("test -f " + q(src) + " && echo 1 || echo 0").trim().equals("1")) continue;
-                    File out = new File(activity.getCacheDir(), "icon_" + Math.abs(name.hashCode()) + ".img");
-                    ShizukuShell.copyOut(src, out, null);
-                    final android.graphics.Bitmap bmp = BitmapFactory.decodeFile(out.getAbsolutePath());
-                    if (bmp != null) {
-                        handler.post(() -> view.setImageBitmap(bmp));
-                    }
-                    return;
-                }
-            } catch (Throwable ignored) {
-            }
-        }, "world-icon").start();
-    }
 
     private void exportWorld(final String name) {
         new Thread(() -> {
@@ -613,7 +594,9 @@ public class WorldSectionView extends ScrollView {
     }
 
     private void toast(String s) {
-        Toast.makeText(activity, s, Toast.LENGTH_SHORT).show();
+
+        UiKit.toast(activity, s);
+
     }
 
     private int dp(int v) {

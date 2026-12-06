@@ -565,38 +565,15 @@ public class BackupSectionView extends ScrollView {
     }
 
     private void toast(String s) {
-        Toast.makeText(activity, s, Toast.LENGTH_SHORT).show();
+
+        UiKit.toast(activity, s);
+
     }
 
     private int dp(int v) {
         return MinecraftUi.dp(activity, v);
     }
 
-    private void doBackup() {
-        if (busy) return;
-        if (ServerManager.get().isRunning()) {
-            toast(I18n.t("请先停止服务端再备份"));
-            return;
-        }
-        busy = true;
-        status.setText(I18n.t("正在备份…"));
-        new Thread(() -> {
-            try {
-                DeployManager.backup(activity, DeployManager.TYPE_SERVER,
-                        (percent, message) -> handler.post(() -> status.setText(message)));
-                handler.post(() -> {
-                    busy = false;
-                    status.setText(I18n.t("备份完成"));
-                    refreshList();
-                });
-            } catch (Throwable e) {
-                handler.post(() -> {
-                    busy = false;
-                    status.setText(I18n.t("备份失败：") + e.getMessage());
-                });
-            }
-        }, "server-backup").start();
-    }
 
     private void refreshList() {
         new Thread(() -> {

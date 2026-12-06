@@ -803,16 +803,6 @@ public final class MinecraftUi {
             };
         }
 
-        private static StateListDrawable oreBg(Context c, int fill, int pressed, int disabled) {
-            StateListDrawable bg = new StateListDrawable();
-            bg.addState(new int[]{android.R.attr.state_pressed},
-                    ore3d(c, 0xFFC8C8C8, 0xFFBEBEBE, 0xFF8A8A8A, true));
-            bg.addState(new int[]{-android.R.attr.state_enabled},
-                    ore3d(c, 0xFFE8E8E8, 0xFFDDDDDD, 0xFFC4C4C4, false));
-            bg.addState(new int[]{},
-                    ore3d(c, 0xFFEDEDED, 0xFFD4D4D4, 0xFFADADAD, false));
-            return bg;
-        }
 
         private static StateListDrawable liquidBg(Context c, int fill, int pressed, int stroke) {
             StateListDrawable bg = new StateListDrawable();
@@ -833,25 +823,6 @@ public final class MinecraftUi {
             return g;
         }
 
-        private static StateListDrawable minimalBg(Context c, int fill, int border,
-                                                   int pressed, int text) {
-            StateListDrawable bg = new StateListDrawable();
-            bg.addState(new int[]{android.R.attr.state_pressed},
-                    rounded(c, pressed, border, 1, 14));
-            bg.addState(new int[]{-android.R.attr.state_enabled},
-                    rounded(c, SLOT, border, 1, 14));
-            bg.addState(new int[]{}, rounded(c, fill, border, 1, 14));
-            return bg;
-        }
-
-        private static ColorStateList textStates(int normal, int disabled) {
-            int[][] states = new int[][]{
-                    new int[]{-android.R.attr.state_enabled},
-                    new int[]{}
-            };
-            int[] colors = new int[]{disabled, normal};
-            return new ColorStateList(states, colors);
-        }
 
         /**
          * 苔石主题按钮样式：0=浅灰(可选中) 1=绿 2=红 3=紫。

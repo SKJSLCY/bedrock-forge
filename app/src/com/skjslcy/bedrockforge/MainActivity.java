@@ -894,65 +894,8 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return aiAssistantView;
     }
 
-    private void selectAiTab(int index) {
-        for (int i = 0; i < aiTabs.length; i++) {
-            LinearLayout tab = aiTabs[i];
-            if (tab == null) continue;
-            boolean active = i == index;
-            tab.setBackground(new MinecraftUi.BevelDrawable(
-                    active ? 0xFFC6C6C6 : 0xFFA8A8A8,
-                    active ? MinecraftUi.GREEN_BRIGHT : 0xFF151515,
-                    active ? 0xFFFFFFFF : 0xFFE0E0E0,
-                    active ? 0xFF5A5A5A : 0xFF777777,
-                    dp(2), dp(2)));
-            TextView label = (TextView) tab.getChildAt(0);
-            label.setTextColor(active ? 0xFF1B1B1B : 0xFF4A4A4A);
-        }
-    }
 
-    private void addChatMessage(String who, String text, boolean right) {
-        LinearLayout block = new LinearLayout(this);
-        block.setOrientation(LinearLayout.VERTICAL);
-        block.setGravity(right ? Gravity.END : Gravity.START);
 
-        LinearLayout.LayoutParams blockLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blockLp.gravity = right ? Gravity.END : Gravity.START;
-        blockLp.topMargin = dp(7);
-        chatMessages.addView(block, blockLp);
-
-        TextView label = MinecraftUi.text(this, who, 9,
-                right ? 0xFFD8C7AE : 0xFFB8FFB0, true);
-        label.setGravity(right ? Gravity.END : Gravity.START);
-        block.addView(label, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout bubble = new LinearLayout(this);
-        bubble.setBackground(new MinecraftUi.BevelDrawable(
-                right ? 0xFF8FBF6A : 0xFFC6C6C6,
-                0xFF151515,
-                right ? 0xFFCBE8B0 : 0xFFFFFFFF,
-                right ? 0xFF5A7F3A : 0xFF5A5A5A,
-                dp(2), dp(2)));
-        bubble.setPadding(dp(10), dp(8), dp(10), dp(8));
-
-        TextView msg = MinecraftUi.text(this, text, 12, 0xFF1B1B1B, false);
-        msg.setMaxWidth(dp(270));
-        msg.setLineSpacing(dp(1), 1f);
-        bubble.addView(msg);
-
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.topMargin = dp(3);
-        block.addView(bubble, blp);
-    }
-
-    private void sendAiMessage() {
-        if (aiInput == null) return;
-        String text = aiInput.getText().toString().trim();
-        if (text.isEmpty()) return;
-        toast(I18n.t("AI 功能暂未实装"));
-    }
 
     private View buildSettings() {
         ScrollView scroll = new ScrollView(this);

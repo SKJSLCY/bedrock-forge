@@ -741,9 +741,6 @@ public class DeploySectionView extends LinearLayout {
         return Versions.compare(a, b);
     }
 
-    private int parseIntPart(String s) {
-        return Versions.part(s);
-    }
 
     private void showVersionList(List<String> versions) {
         if (upgradeSourceId != null) {
@@ -1772,6 +1769,8 @@ public class DeploySectionView extends LinearLayout {
     }
 
     private void toast(String s) {
-        Toast.makeText(activity, s, Toast.LENGTH_SHORT).show();
+
+        UiKit.toast(activity, s);
+
     }
 }

@@ -73,55 +73,6 @@ final class PlayerDataEditor {
         new PlayerDataEditor(activity, record, onDone).showRisk();
     }
 
-    private void showRisk() {
-        final Dialog d = new Dialog(activity);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout wrap = new LinearLayout(activity);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(dp(12), dp(12), dp(12), dp(12));
-        LinearLayout panel = MinecraftUi.panel(activity, "风险提示");
-
-        panel.addView(MinecraftUi.text(activity,
-                I18n.t("你即将直接修改世界存档中的玩家数据。"), 9.5f, MinecraftUi.PANEL_TEXT, true));
-
-        panel.addView(MinecraftUi.text(activity, I18n.t("可能的风险"), 9f, 0xFFFF6B6B, true));
-        panel.addView(MinecraftUi.text(activity,
-                I18n.t("· 写错类型或字段可能导致该玩家数据损坏\n")
-                        + I18n.t("· 服务端启动可能报错或无法进服\n")
-                        + I18n.t("· 修改不可撤销（应用会自动备份数据库，可回滚）"),
-                8.5f, MinecraftUi.PANEL_MUTED, false));
-
-        panel.addView(MinecraftUi.text(activity,
-                I18n.t("请确认服务端已停止。"), 8.5f, MinecraftUi.PANEL_MUTED, false));
-
-        Button ok = new MinecraftUi.McButton(activity, "我已了解，继续");
-        if (ok instanceof MinecraftUi.McButton) ((MinecraftUi.McButton) ok).setDangerStyle();
-        ok.setTextColor(0xFFFFF2F2);
-        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        olp.topMargin = dp(10);
-        panel.addView(ok, olp);
-        ok.setOnClickListener(v -> {
-            d.dismiss();
-            openEditor();
-        });
-        Button cancel = new MinecraftUi.McButton(activity, "取消");
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
-        clp.topMargin = dp(5);
-        panel.addView(cancel, clp);
-        cancel.setOnClickListener(v -> d.dismiss());
-
-        wrap.addView(panel);
-        d.setContentView(wrap);
-        d.show();
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(0x00000000));
-            w.setLayout((int) (activity.getResources().getDisplayMetrics().widthPixels * 0.92f),
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-    }
 
     private void confirmSave(final Dialog editor) {
         final Dialog d = new Dialog(activity);
@@ -367,15 +318,6 @@ final class PlayerDataEditor {
         return e;
     }
 
-    private String scalarDump() {
-        StringBuilder sb = new StringBuilder();
-        for (Map.Entry<String, NbtCodec.Tag> e : rootMap.entrySet()) {
-            if (!isScalar(e.getValue().type)) continue;
-            if (sb.length() > 0) sb.append('\n');
-            sb.append(e.getKey()).append('=').append(rawScalar(e.getValue()));
-        }
-        return sb.toString();
-    }
 
     private static boolean isScalar(int type) {
         return type == NbtCodec.BYTE || type == NbtCodec.SHORT || type == NbtCodec.INT
@@ -454,22 +396,6 @@ final class PlayerDataEditor {
         }
     }
 
-    private void applyRaw(String text) throws Exception {
-        for (String line : text.split("\n")) {
-            if (line.trim().isEmpty()) continue;
-            int eq = line.indexOf('=');
-            if (eq <= 0) continue;
-            String k = line.substring(0, eq).trim();
-            String v = line.substring(eq + 1).trim();
-            NbtCodec.Tag t = rootMap.get(k);
-            if (t == null || !isScalar(t.type)) continue;
-            try {
-                setScalar(t, v);
-            } catch (Throwable e) {
-                throw new Exception(I18n.t("字段 ") + k + I18n.t(" 的值无效"));
-            }
-        }
-    }
 
     private void applyBasic() {
         setByKey("Health", health, NbtCodec.SHORT);
@@ -892,10 +818,62 @@ final class PlayerDataEditor {
     }
 
     private void toast(String s) {
-        Toast.makeText(activity, s, Toast.LENGTH_SHORT).show();
+
+        UiKit.toast(activity, s);
+
     }
 
     private int dp(int v) {
         return MinecraftUi.dp(activity, v);
+    }
+
+    private void showRisk() {
+        final Dialog d = new Dialog(activity);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout wrap = new LinearLayout(activity);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(12), dp(12), dp(12), dp(12));
+        LinearLayout panel = MinecraftUi.panel(activity, "风险提示");
+
+        panel.addView(MinecraftUi.text(activity,
+                I18n.t("你即将直接修改世界存档中的玩家数据。"), 9.5f, MinecraftUi.PANEL_TEXT, true));
+
+        panel.addView(MinecraftUi.text(activity, I18n.t("可能的风险"), 9f, 0xFFFF6B6B, true));
+        panel.addView(MinecraftUi.text(activity,
+                I18n.t("· 写错类型或字段可能导致该玩家数据损坏\n")
+                        + I18n.t("· 服务端启动可能报错或无法进服\n")
+                        + I18n.t("· 修改不可撤销（应用会自动备份数据库，可回滚）"),
+                8.5f, MinecraftUi.PANEL_MUTED, false));
+
+        panel.addView(MinecraftUi.text(activity,
+                I18n.t("请确认服务端已停止。"), 8.5f, MinecraftUi.PANEL_MUTED, false));
+
+        Button ok = new MinecraftUi.McButton(activity, "我已了解，继续");
+        if (ok instanceof MinecraftUi.McButton) ((MinecraftUi.McButton) ok).setDangerStyle();
+        ok.setTextColor(0xFFFFF2F2);
+        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        olp.topMargin = dp(10);
+        panel.addView(ok, olp);
+        ok.setOnClickListener(v -> {
+            d.dismiss();
+            openEditor();
+        });
+        Button cancel = new MinecraftUi.McButton(activity, "取消");
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        clp.topMargin = dp(5);
+        panel.addView(cancel, clp);
+        cancel.setOnClickListener(v -> d.dismiss());
+
+        wrap.addView(panel);
+        d.setContentView(wrap);
+        d.show();
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(0x00000000));
+            w.setLayout((int) (activity.getResources().getDisplayMetrics().widthPixels * 0.92f),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
     }
 }
