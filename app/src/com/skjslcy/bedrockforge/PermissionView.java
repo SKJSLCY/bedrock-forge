@@ -338,7 +338,7 @@ public class PermissionView extends LinearLayout {
     }
 
     private int dp(float v) {
-        return MinecraftUi.dp(activity, v);
+        return UiKit.dp(activity, v);
     }
 
     private void toast(String s) {

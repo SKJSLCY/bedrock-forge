@@ -28,7 +28,7 @@ final class AiSettingsView extends LinearLayout {
     }
 
     private int dp(int v) {
-        return MinecraftUi.dp(activity, v);
+        return UiKit.dp(activity, v);
     }
 
     private void refresh() {

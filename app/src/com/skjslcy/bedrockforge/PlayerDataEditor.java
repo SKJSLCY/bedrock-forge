@@ -824,7 +824,7 @@ final class PlayerDataEditor {
     }
 
     private int dp(int v) {
-        return MinecraftUi.dp(activity, v);
+        return UiKit.dp(activity, v);
     }
 
     private void showRisk() {

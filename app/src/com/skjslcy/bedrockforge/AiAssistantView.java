@@ -138,7 +138,7 @@ final class AiAssistantView extends LinearLayout {
     }
 
     private int dp(int v) {
-        return MinecraftUi.dp(activity, v);
+        return UiKit.dp(activity, v);
     }
 
     private void toast(String s) {

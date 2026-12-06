@@ -90,7 +90,7 @@ public class SplashActivity extends Activity {
     }
 
     private int dp(float v) {
-        return MinecraftUi.dp(this, v);
+        return UiKit.dp(this, v);
     }
 
     private void goMain() {

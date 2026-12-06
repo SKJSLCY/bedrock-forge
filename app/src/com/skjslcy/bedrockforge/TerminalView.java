@@ -263,6 +263,6 @@ public class TerminalView extends LinearLayout {
     }
 
     private int dp(float v) {
-        return MinecraftUi.dp(activity, v);
+        return UiKit.dp(activity, v);
     }
 }
