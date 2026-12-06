@@ -126,3 +126,32 @@
 | 列表 | 「共 1 个 addon（2 个包）」✅ |
 | 详情 | 行为包：血量显示_v1.1.0 BP / 资源包：血量显示_v1.1.0 RP ✅ |
 | 退出再进入 | 仍是 1 个 addon（2 个包）✅ |
+
+## 第五轮：启用后服务端报「pack was not found」
+
+控制台原文：
+
+`
+WARN] Configured pack (id: 9a1cf329-…, version: 1.0.0) was not found and was ignored
+WARN] Configured pack (id: 58072b8b-…, version: 1.0.0) was not found and was ignored
+INFO] Pack Stack - None
+`
+
+根因：这个 addon 是 **ormat_version: 3** 的新格式，版本字段写的是**字符串** "version": "1.1.0"，
+而代码只用 `optJSONArray("version")` 解析 → 拿到 null → p.version 为空 → 写入世界配置时退化成默认
+`[1,0,0]`。BDS 按 id+版本去找包，版本对不上就「was not found」并忽略。
+
+修法：`versionString(JSONObject)` 同时支持 `[1,1,0]` 与 `"1.1.0"`；header 没有版本就退回第一个 module 的版本。
+
+验证：同一套 addon 重新启用后写入 `"version": [1,1,0]`，重启服务端日志变成
+
+`
+INFO] Pack Stack - [00] Health Display (id: 9a1cf329-…, version: 1.1.0) @ behavior_packs/血量显示_v1.1.0 BP
+`
+
+不再有 was not found；行为包（含 script 模块）被加载。
+
+**顺带确认的边界**：BDS 的 Pack Stack 只列行为包；资源包不会出现在这一行（单独启用资源包时是 `Pack Stack - None`），
+所以「资源包没进 stack」不是失败。而这类「血量显示 / HUD」addon 本身是**客户端**附加包，
+要让玩家看到必须由服务端以 required resource pack 下发（`texturepack-required=true` 且包是合法资源包），
+否则只在单人/局域网本地世界生效 —— 这是 BDS 的限制，不是 App 的问题。

@@ -244,15 +244,18 @@ public class AddonsSectionView extends ScrollView {
         try {
             JSONObject m = new JSONObject(manifest);
             JSONObject header = m.optJSONObject("header");
+            JSONArray modules = m.optJSONArray("modules");
             if (header != null) {
                 String hn = header.optString("name", "");
                 // 本地化键（pack.name 之类）不要当名字用，退回目录名
                 if (!hn.isEmpty() && !isLangKey(hn)) p.name = hn;
                 p.uuid = header.optString("uuid", "");
                 p.description = header.optString("description", "");
-                p.version = versionString(header.optJSONArray("version"));
+                p.version = versionString(header);
+                if (p.version.isEmpty() && modules != null && modules.length() > 0) {
+                    p.version = versionString(modules.optJSONObject(0));
+                }
             }
-            JSONArray modules = m.optJSONArray("modules");
             if (modules != null) {
                 for (int i = 0; i < modules.length(); i++) {
                     JSONObject mod = modules.optJSONObject(i);
@@ -283,14 +286,24 @@ public class AddonsSectionView extends ScrollView {
         return false;
     }
 
-    private static String versionString(JSONArray ver) {
-        if (ver == null || ver.length() == 0) return "";
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < ver.length(); i++) {
-            if (i > 0) sb.append('.');
-            sb.append(ver.optInt(i));
+    /** 版本既可能是 [1,1,0]，也可能是 "1.1.0"（format_version 3 的包用字符串）。 */
+    private static String versionString(JSONObject owner) {
+        if (owner == null) return "";
+        Object raw = owner.opt("version");
+        if (raw instanceof JSONArray) {
+            JSONArray arr = (JSONArray) raw;
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < arr.length(); i++) {
+                if (i > 0) sb.append('.');
+                sb.append(arr.optInt(i));
+            }
+            return sb.toString();
         }
-        return sb.toString();
+        if (raw instanceof String) {
+            String s = ((String) raw).trim();
+            return s;
+        }
+        return "";
     }
 
     private Map<String, Boolean> enabledMap(String world, String file) {
