@@ -61,7 +61,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     private static final int REQ_PICK_FILE = 200;
     private DeploySectionView.PickCallback pendingPick;
     private int pendingPickType = -1;
-    private PermissionView activePermissionView;
+    PermissionView activePermissionView;
 
     private FrameLayout content;
     private Runnable splashFinish;
@@ -1141,7 +1141,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return lp;
     }
 
-    private LinearLayout.LayoutParams buttonParams(int left, int right) {
+    LinearLayout.LayoutParams buttonParams(int left, int right) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1f);
         lp.setMargins(dp(left), 0, dp(right), 0);
         return lp;
@@ -1402,133 +1402,10 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return scroll;
     }
 
-    private void showAgreementDialog() {
-        String text = I18n.readAsset(I18n.asset("legal/user_agreement.txt"));
-        if (text == null) text = I18n.readAsset("legal/user_agreement.txt");
-        if (text == null) text = I18n.t("用户协议读取失败：") + I18n.asset("legal/user_agreement.txt");
 
-        final Dialog d = new Dialog(this);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(dp(12), dp(12), dp(12), dp(8));
-        LinearLayout panel = MinecraftUi.panel(this, "用户协议");
-        TextView body = MinecraftUi.text(this, text, 8.8f, MinecraftUi.PANEL_TEXT, false);
-        body.setTextIsSelectable(true);
-        body.setLineSpacing(dp(2), 1f);
-        body.setPadding(dp(2), dp(2), dp(2), dp(2));
-        ScrollView sv = new ScrollView(this);
-        sv.addView(body);
-        panel.addView(sv, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        wrap.addView(panel, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        Button close = new MinecraftUi.McButton(this, "关闭");
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        clp.topMargin = dp(6);
-        wrap.addView(close, clp);
-        close.setOnClickListener(v -> d.dismiss());
-        d.setContentView(wrap);
-        d.show();
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
-            w.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.94f),
-                    (int) (getResources().getDisplayMetrics().heightPixels * 0.85f));
-        }
-    }
 
-    private void showWipeFirst() {
-        final Dialog d = new Dialog(this);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(dp(12), dp(12), dp(12), dp(12));
-        LinearLayout panel = MinecraftUi.panel(this, "清除所有数据");
-        panel.addView(MinecraftUi.text(this,
-                I18n.t("将删除本应用产生的全部数据：\n")
-                        + I18n.t("· /data/local/tmp/mcbds 下的服务端实例、世界、备份、运行环境\n")
-                        + I18n.t("· 应用设置、AI 配置与 API Key、对话记录、日志与缓存\n\n")
-                        + I18n.t("服务端会先被停止；清理后需要重新部署运行环境。\n")
-                        + I18n.t("此操作不可恢复，请确认已自行保留需要的数据。"),
-                9f, MinecraftUi.PANEL_TEXT, false));
-        Button next = new MinecraftUi.McButton(this, "继续");
-        if (next instanceof MinecraftUi.McButton) ((MinecraftUi.McButton) next).setDangerStyle();
-        next.setTextColor(0xFFFFF2F2);
-        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        nlp.topMargin = dp(10);
-        panel.addView(next, nlp);
-        next.setOnClickListener(v -> {
-            d.dismiss();
-            showWipeSecond();
-        });
-        Button cancel = new MinecraftUi.McButton(this, "取消");
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
-        clp.topMargin = dp(5);
-        panel.addView(cancel, clp);
-        cancel.setOnClickListener(v -> d.dismiss());
-        wrap.addView(panel);
-        d.setContentView(wrap);
-        d.show();
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
-            w.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.92f),
-                    (int) (ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
-    }
 
-    private void showWipeSecond() {
-        final Dialog d = new Dialog(this);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(dp(12), dp(12), dp(12), dp(12));
-        LinearLayout panel = MinecraftUi.panel(this, "二次确认");
-        panel.addView(MinecraftUi.text(this,
-                I18n.f("请输入“%s”以确认。", I18n.t("清除")),
-                9f, MinecraftUi.PANEL_TEXT, false));
-        final EditText input = MinecraftUi.terminalInput(this, I18n.t("清除"));
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        ilp.topMargin = dp(6);
-        panel.addView(input, ilp);
-        Button ok = new MinecraftUi.McButton(this, "确认清除");
-        if (ok instanceof MinecraftUi.McButton) ((MinecraftUi.McButton) ok).setDangerStyle();
-        ok.setTextColor(0xFFFFF2F2);
-        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        olp.topMargin = dp(8);
-        panel.addView(ok, olp);
-        ok.setOnClickListener(v -> {
-            if (!I18n.t("清除").equalsIgnoreCase(input.getText().toString().trim())) {
-                toast(I18n.f("请输入“%s”后重试", I18n.t("清除")));
-                return;
-            }
-            d.dismiss();
-            performWipe();
-        });
-        Button cancel = new MinecraftUi.McButton(this, "取消");
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
-        clp.topMargin = dp(5);
-        panel.addView(cancel, clp);
-        cancel.setOnClickListener(v -> d.dismiss());
-        wrap.addView(panel);
-        d.setContentView(wrap);
-        d.show();
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
-            w.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.9f),
-                    (int) (ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
-    }
-
-    private void performWipe() {
+    void performWipe() {
         new Thread(() -> {
             try {
                 if (ServerManager.get().isRunning()) {
@@ -1561,67 +1438,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         f.delete();
     }
 
-    private void showAiAgentDialog() {
-        final Dialog dialog = new Dialog(this);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(dp(14), dp(14), dp(14), dp(14));
-        ScrollView sv = new ScrollView(this);
-        sv.addView(new AiSettingsView(this));
-        wrap.addView(sv, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        Button close = new MinecraftUi.McButton(this, "关闭");
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        clp.topMargin = dp(6);
-        wrap.addView(close, clp);
-        close.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dialog.dismiss(); }
-        });
-        dialog.setContentView(wrap);
-        dialog.show();
-        Window w = dialog.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
-            w.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.94f),
-                    (int) (getResources().getDisplayMetrics().heightPixels * 0.85f));
-        }
-    }
 
-    private void showPermissionsDialog() {
-        final Dialog dialog = new Dialog(this);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(dp(14), dp(14), dp(14), dp(14));
-
-        PermissionView view = new PermissionView(this);
-        activePermissionView = view;
-        wrap.addView(view, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        Button close = new MinecraftUi.McButton(this, "关闭");
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        clp.topMargin = dp(6);
-        wrap.addView(close, clp);
-        close.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dialog.dismiss(); }
-        });
-
-        dialog.setContentView(wrap);
-        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
-            @Override public void onDismiss(DialogInterface d) { activePermissionView = null; }
-        });
-        dialog.show();
-        Window w = dialog.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.94f),
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-    }
 
 
     private void confirmWallpaperSwitch() {
@@ -1758,39 +1575,6 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         }
     }
 
-    private void showSettingsPlaceholder(String title) {
-        final Dialog dialog = new Dialog(this);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(dp(14), dp(14), dp(14), dp(14));
-
-        LinearLayout panel = MinecraftUi.panel(this, title);
-        wrap.addView(panel, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        TextView desc = MinecraftUi.text(this, "界面占位 · 功能暂未实装", 14,
-                MinecraftUi.PANEL_TEXT, true);
-        desc.setPadding(0, dp(6), 0, dp(10));
-        panel.addView(desc);
-
-        Button close = new MinecraftUi.McButton(this, "关闭");
-        panel.addView(close, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
-        close.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dialog.dismiss(); }
-        });
-
-        dialog.setContentView(wrap);
-        dialog.show();
-        Window w = dialog.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.88f);
-            w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-    }
 
 
     private View scrollWrap(View content) {
@@ -1885,6 +1669,42 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
      */
 
     /** 玩家管理页的「守护系统」入口。 */
+    /** 各类对话框（清除数据 / 协议 / 管理选项 / 权限 / AI 智能体 / 占位），实现在 Dialogs。 */
+    private Dialogs dialogs;
+
+    Dialogs dialogs() {
+        if (dialogs == null) dialogs = new Dialogs(this);
+        return dialogs;
+    }
+
+    private void showManageDialog() {
+        dialogs().showManageDialog();
+    }
+
+    private void showWipeFirst() {
+        dialogs().showWipeFirst();
+    }
+
+    private void showWipeSecond() {
+        dialogs().showWipeSecond();
+    }
+
+    private void showAgreementDialog() {
+        dialogs().showAgreementDialog();
+    }
+
+    private void showSettingsPlaceholder(String title) {
+        dialogs().showSettingsPlaceholder(title);
+    }
+
+    private void showAiAgentDialog() {
+        dialogs().showAiAgentDialog();
+    }
+
+    private void showPermissionsDialog() {
+        dialogs().showPermissionsDialog();
+    }
+
     /** 控制台页（终端视图 + 日志渲染 + 命令输入），实现在 ConsolePage。 */
     private ConsolePage consolePage;
 
@@ -2604,88 +2424,6 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
 
     // ---------------------------------------------------------------- actions
 
-    private void showManageDialog() {
-        final Dialog dialog = new Dialog(this);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(dp(14), dp(14), dp(14), dp(14));
-
-        LinearLayout panel = MinecraftUi.panel(this, "服务器管理");
-        wrap.addView(panel, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        boolean running = ServerManager.get().isRunning();
-        String state = running ? (serverReady ? I18n.t("运行中") : I18n.t("启动中")) : I18n.t("已停止");
-        TextView status = MinecraftUi.text(this, I18n.t("状态：") + state, 13, MinecraftUi.PANEL_TEXT, true);
-        panel.addView(status);
-
-        String addr = (lanIp == null ? "--" : lanIp) + ":" + port;
-        TextView address = MinecraftUi.text(this, I18n.t("地址：") + addr, 12, MinecraftUi.PANEL_MUTED, true);
-        address.setPadding(0, dp(5), 0, dp(8));
-        panel.addView(address);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        Button start = new MinecraftUi.McButton(this, "启动");
-        Button stop = new MinecraftUi.McButton(this, "停止");
-        Button restart = new MinecraftUi.McButton(this, "重启");
-        if (MinecraftUi.MINIMAL) {
-            ((MinecraftUi.McButton) start).setPrimaryStyle();
-            stop.setTextColor(MinecraftUi.PANEL_TEXT);
-            restart.setTextColor(MinecraftUi.PANEL_TEXT);
-        } else if (MinecraftUi.ORE) {
-            ((MinecraftUi.McButton) start).setPrimaryStyle();
-        } else {
-            start.setTextColor(0xFFE8FFE0);
-            stop.setTextColor(0xFFFFE0E0);
-            restart.setTextColor(Color.WHITE);
-        }
-        start.setEnabled(!running);
-        stop.setEnabled(running);
-        restart.setEnabled(running);
-        start.setAlpha(start.isEnabled() ? 1f : 0.5f);
-        stop.setAlpha(stop.isEnabled() ? 1f : 0.5f);
-        restart.setAlpha(restart.isEnabled() ? 1f : 0.5f);
-        row.addView(start, buttonParams(0, 4));
-        row.addView(stop, buttonParams(4, 4));
-        row.addView(restart, buttonParams(4, 0));
-        panel.addView(row, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        start.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dialog.dismiss(); startServer(); }
-        });
-        stop.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dialog.dismiss(); stopServer(); }
-        });
-        restart.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dialog.dismiss(); restartServer(); }
-        });
-
-        Button close = new MinecraftUi.McButton(this, "关闭");
-        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-        closeLp.topMargin = dp(8);
-        panel.addView(close, closeLp);
-        close.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dialog.dismiss(); }
-        });
-
-        TextView note = MinecraftUi.text(this, "更多管理功能待接入", 9, MinecraftUi.PANEL_MUTED, false);
-        note.setPadding(0, dp(8), 0, 0);
-        panel.addView(note);
-
-        dialog.setContentView(wrap);
-        dialog.show();
-        Window w = dialog.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
-            w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-    }
 
     void aiStartServer() {
         startServer();
@@ -2695,7 +2433,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         stopServer();
     }
 
-    private void startServer() {
+    void startServer() {
         if (!ShizukuGate.ensure(this, I18n.t("启动服务端"))) return;
         boolean ping;
         try {
@@ -2724,14 +2462,14 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         toast(I18n.t("正在启动服务端…"));
     }
 
-    private void stopServer() {
+    void stopServer() {
         Intent i = new Intent(this, ServerService.class).setAction(ServerService.ACTION_STOP);
         startService(i);
         serverReady = false;
         toast(I18n.t("正在停止…"));
     }
 
-    private void restartServer() {
+    void restartServer() {
         if (!ServerManager.get().isRunning()) {
             startServer();
             return;

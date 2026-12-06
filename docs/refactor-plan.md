@@ -199,3 +199,21 @@ UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不�
 
 **脚本坑（第 5 条）**：搬 `buildConsole` 时它自己会调 `insertSymbol`，而 `MainActivity` 里原本就有同名实现 ——
 委托加进去后变成「重复定义」。所以拆方法前要先 `grep` 同名方法，确认委托不会与现有实现撞名。
+
+## 11. 第 9 轮：拆出对话框集合
+
+搬进 `Dialogs`（330 行）：`showManageDialog`（82）、`showWipeFirst`（41）、`showWipeSecond`（46）、
+`showAgreementDialog`（36）、`showAiAgentDialog`（27）、`showPermissionsDialog`（33）、
+`showSettingsPlaceholder`（33）。`MainActivity` 留 7 个一行委托 + 懒加载 `dialogs()`。
+
+| 指标 | 第 8 轮后 | 第 9 轮后 |
+|---|---|---|
+| `MainActivity` | 2,592 行 | **2,323 行** |
+| `Dialogs` | — | 330 行 |
+| 全项目 | 22,363 行 | 22,439 行 |
+
+真机验证：设置 → 关于 →「用户协议」对话框正常打开；设置 →「清除所有数据」第一步确认框
+（标题 / 说明 / 取消按钮）正常；崩溃日志为空。
+
+**脚本坑（第 6 条）**：搬迁后 `EditText` `DialogInterface` 这类「只在对话框里用到」的类型要补 import，
+否则报 `package DialogInterface does not exist`；把常用类型做成白名单，循环里先补 import 再补前缀。
