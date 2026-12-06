@@ -73,29 +73,29 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     final TextView[] navLabels = new TextView[4];
 
     View managePage;
-    private FrameLayout manageHost;
+    FrameLayout manageHost;
     View settingsPage;
-    private FrameLayout settingsHost;
-    private TextView settingsTitle;
+    FrameLayout settingsHost;
+    TextView settingsTitle;
     LinearLayout homeCol;
     LinearLayout homeDeployGuide;
     TextView homeGuideText;
     Button homeGuideRuntimeBtn;
     Button homeGuideServerBtn;
-    private int lastDeployVersion = 0;    private View manageList;
-    private TextView manageTitle;
+    private int lastDeployVersion = 0;    View manageList;
+    TextView manageTitle;
     boolean manageSectionOpen = false;
-    private final Button[] manageButtons = new Button[9];
+    final Button[] manageButtons = new Button[9];
     volatile boolean canRuntime = false;
     volatile boolean canServer = false;
 
     volatile boolean gatingLoaded = false;
 
-    private static final String[] MANAGE_LABELS = {
+    static final String[] MANAGE_LABELS = {
             "服务端", "运行环境", "服务器设置", "addons管理",
             "存档管理", "玩家管理", "备份"
     };
-    private static final String[] MANAGE_DESCS = {
+    static final String[] MANAGE_DESCS = {
             "查看服务端运行状态、版本与进程",
             "查看 Box64、rootfs、BDS 与 Shizuku 环境状态",
             "汉化修改 server.properties 配置",
@@ -1436,6 +1436,42 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
      */
 
     /** 玩家管理页的「守护系统」入口。 */
+    /** 服务器管理页 / 设置页外壳、占位页、热栏选中态、准入判定，实现在 ShellPages。 */
+    private ShellPages shellPages;
+
+    ShellPages shellPages() {
+        if (shellPages == null) shellPages = new ShellPages(this);
+        return shellPages;
+    }
+
+    private View buildManagePage() {
+        return shellPages().buildManagePage();
+    }
+
+    private View buildSettingsPage() {
+        return shellPages().buildSettingsPage();
+    }
+
+    private View buildPlaceholder(int index) {
+        return shellPages().buildPlaceholder(index);
+    }
+
+    private void setHotbarActive(int index) {
+        shellPages().setHotbarActive(index);
+    }
+
+    private void refreshManageGating() {
+        shellPages().refreshManageGating();
+    }
+
+    private boolean manageAllowed(int index) {
+        return shellPages().manageAllowed(index);
+    }
+
+    private String manageDeniedReason(int index) {
+        return shellPages().manageDeniedReason(index);
+    }
+
     /** 首页（服务器信息 / 负荷 / 部署引导 / 启停按钮），实现在 HomePage。 */
     private HomePage homePage;
 
@@ -1773,46 +1809,6 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
 
     /** 设置 → 白名单：模式切换 + 名单管理 + 拦截记录。 */
 
-    private View buildSettingsPage() {
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-
-        Button back = new MinecraftUi.McButton(this, "← 返回");
-        if (MinecraftUi.ORE) back.setVisibility(View.GONE);
-        header.addView(back, new LinearLayout.LayoutParams(dp(84), dp(40)));
-        back.setOnClickListener(v -> {
-            if (subPageBack != null) {
-                Runnable r = subPageBack;
-                subPageBack = null;
-                r.run();
-                return;
-            }
-            showPage(3);
-        });
-
-        settingsTitle = MinecraftUi.text(this, "设置", 18, Color.WHITE, true);
-        if (!MinecraftUi.MINIMAL) settingsTitle.setShadowLayer(dp(2), dp(2), 0, 0xFF1A1A1A);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.leftMargin = dp(12);
-        header.addView(settingsTitle, tlp);
-        if (MinecraftUi.ORE) {
-            header.setVisibility(View.GONE);
-        }
-        page.addView(header, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        settingsHost = new FrameLayout(this);
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        hlp.topMargin = MinecraftUi.ORE ? 0 : dp(8);
-        page.addView(settingsHost, hlp);
-        return page;
-    }
 
     void showSettingsSubPage(String title, View content) {
         showSettingsSubPage(title, content, null);
@@ -1831,55 +1827,8 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         if (oreBack != null) oreBack.setVisibility(View.VISIBLE);
     }
 
-    private View buildManagePage() {
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-
-        Button back = new MinecraftUi.McButton(this, "← 返回");
-        if (MinecraftUi.ORE) back.setVisibility(View.GONE);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(84), dp(40));
-        header.addView(back, blp);
-        back.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (subPageBack != null) {
-                    Runnable r = subPageBack;
-                    subPageBack = null;
-                    r.run();
-                    return;
-                }
-                if (manageSectionOpen) {
-                    showManageList();
-                } else {
-                    showPage(0);
-                }
-            }
-        });
-
-        manageTitle = MinecraftUi.text(this, "服务器管理", 18, Color.WHITE, true);
-        if (!MinecraftUi.MINIMAL) manageTitle.setShadowLayer(dp(2), dp(2), 0, 0xFF1A1A1A);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tlp.leftMargin = dp(12);
-        header.addView(manageTitle, tlp);
-        page.addView(header, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        manageHost = new FrameLayout(this);
-        manageList = buildManageList();
-        manageHost.addView(manageList, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        hlp.topMargin = dp(8);
-        page.addView(manageHost, hlp);
-        return page;
-    }
-
-    private View buildManageList() {
+    View buildManageList() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
 
@@ -1920,19 +1869,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         showManageList();
     }
 
-    private boolean manageAllowed(int index) {
-        if (index == 1) return true;
-        if (index == 6) return true;   // 备份：没有服务端时也要能回滚恢复
-        if (index == 0) return canRuntime;
-        if (index == 2) return canRuntime && canServer;
-        return canRuntime && canServer;
-    }
 
-    private String manageDeniedReason(int index) {
-        if (index == 0) return I18n.t("请先部署运行环境");
-        if (index == 2) return I18n.t("请先部署服务端");
-        return I18n.t("请先完成运行环境和服务端部署");
-    }
 
     void applyManageGating() {
         for (int i = 0; i < manageButtons.length; i++) {
@@ -1943,40 +1880,6 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         }
     }
 
-    private void refreshManageGating() {
-        if (!gatingLoaded) {
-            for (int i = 0; i < manageButtons.length; i++) {
-                if (manageButtons[i] == null) continue;
-                boolean a = i == 1 || i == 8;
-                manageButtons[i].setEnabled(a);
-                manageButtons[i].setAlpha(a ? 1f : 0.45f);
-            }
-        } else {
-            applyManageGating();
-        }
-        io.execute(new Runnable() {
-            @Override
-            public void run() {
-                boolean rt = false, srv = false, ld = false;
-                try {
-                    rt = DeployManager.detect(MainActivity.this, DeployManager.TYPE_RUNTIME).installed;
-                } catch (Throwable ignored) {
-                }
-                try {
-                    srv = DeployManager.detect(MainActivity.this, DeployManager.TYPE_SERVER).installed;
-                } catch (Throwable ignored) {
-                }
-                canRuntime = rt;
-                canServer = srv;
-                runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        gatingLoaded = true;
-                        applyManageGating();
-                    }
-                });
-            }
-        });
-    }
 
     void showManageList() {
         manageSectionOpen = false;
@@ -2044,48 +1947,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         setHotbarActive(0);
     }
 
-    private View buildPlaceholder(int index) {
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(col, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        LinearLayout panel = MinecraftUi.panel(this, MANAGE_LABELS[index]);
-        TextView desc = MinecraftUi.text(this, MANAGE_DESCS[index], 11, MinecraftUi.PANEL_MUTED, false);
-        panel.addView(desc);
-
-        TextView status = MinecraftUi.text(this, "界面占位 · 暂未实装", 15, MinecraftUi.PANEL_TEXT, true);
-        status.setPadding(0, dp(14), 0, dp(10));
-        panel.addView(status);
-
-        Button back = new MinecraftUi.McButton(this, "← 返回列表");
-        panel.addView(back, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
-        back.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showManageList(); }
-        });
-
-        col.addView(panel, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return scroll;
-    }
-
-    private void setHotbarActive(int index) {
-        for (int i = 0; i < navSlots.length; i++) {
-            boolean active = i == index;
-            navSlots[i].setBackground(MinecraftUi.hotbarSlotDrawable(this, active));
-            navIcons[i].set(i == 0 ? MinecraftUi.PixelIconView.HOME :
-                    i == 1 ? MinecraftUi.PixelIconView.CONSOLE :
-                    i == 2 ? MinecraftUi.PixelIconView.AI : MinecraftUi.PixelIconView.SETTINGS,
-                    (MinecraftUi.MINIMAL || MinecraftUi.ORE)
-                            ? (active ? 0xFFFFFFFF : MinecraftUi.MUTED)
-                            : (active ? MinecraftUi.GREEN_BRIGHT : 0xFFCBBBA4));
-            navLabels[i].setTextColor((MinecraftUi.MINIMAL || MinecraftUi.ORE || MinecraftUi.LIQUID)
-                    ? (active ? 0xFFFFFFFF : MinecraftUi.MUTED)
-                    : (active ? 0xFFEAFFDF : 0xFFCBBBA4));
-        }
-    }
 
     String baseGameVersion(String version) {
         if (version == null || version.isEmpty() || "--".equals(version)) return "--";

@@ -236,3 +236,24 @@ UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不�
 **这一轮的经验**：`metricCell` 是「顶端注入」的方法（插在类头），自动改写只处理了后搬进来的方法体，
 注入的方法体没走前缀流程 → 出现 `HomePage cannot be converted to Context`。注入式搬迁要单独对它跑一次
 `this → a` / `dp( → a.dp(` 的替换。
+
+## 13. 第 11 轮：拆出管理页外壳与设置页外壳
+
+搬进 `ShellPages`（184 行）：`buildManagePage`（47）、`buildSettingsPage`（40）、`buildPlaceholder`（26）、
+`refreshManageGating`（34）、`setHotbarActive`（15）、`manageAllowed` / `manageDeniedReason`。
+`MainActivity` 留 7 个一行委托 + 懒加载 `shellPages()`；`manageButtons` / `manageList` /
+`MANAGE_LABELS` / `MANAGE_DESCS` 改为同包可见。
+
+| 指标 | 第 10 轮后 | 第 11 轮后 |
+|---|---|---|
+| `MainActivity` | 2,062 行 | **1,927 行** |
+| `ShellPages` | — | 184 行 |
+| 全项目 | 22,448 行 | 22,497 行 |
+
+真机验证：服务器管理列表 9 项齐全（含准入灰显逻辑）；进「服务端」分区再返回列表正常；
+设置页外壳渲染正常（主题 / 语言 / 屏幕常亮 / 权限管理…）；崩溃日志为空。
+
+**这一轮的两个坑**：
+1. `private static final String[] MANAGE_LABELS` 这类声明，放松可见性的正则要单独处理 `final`；
+2. 循环里 `boolean a = …` 会**遮蔽字段 `a`**，随后 `a.manageButtons` 就变成「boolean 不能解引用」——
+   搬迁后遇到同名局部变量要改名（改成 `allowed`）。
