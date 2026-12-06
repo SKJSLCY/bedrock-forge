@@ -741,12 +741,21 @@ public class AddonsSectionView extends ScrollView {
                     pd.dismiss();
                 }
                 List<String> packs = collectPackManifests(stage);
-                if (packs.isEmpty()) throw new Exception(I18n.t("压缩包里没有 manifest.json"));
+                AppLog.add(I18n.f("[addons] %s：解压后找到 %d 个 manifest", src.name, packs.size()));
+                if (packs.isEmpty()) {
+                    String listing = ShizukuShell.sh("find " + q(stage) + " -maxdepth 2 | head -n 12");
+                    AppLog.add(I18n.f("[addons] 压缩包结构：%s", listing.replace('\n', ' ').trim()));
+                    throw new Exception(I18n.t("压缩包里没有 manifest.json"));
+                }
                 int behavior = 0, resourceCnt = 0, scripts = 0;
                 List<String> relDirs = new ArrayList<>();
+                List<String> fails = new ArrayList<>();
                 for (String manifestPath : packs) {
                     String rel = importOnePack(manifestPath);
-                    if (rel == null) continue;
+                    if (rel == null) {
+                        fails.add(manifestPath.substring(0, Math.max(0, manifestPath.lastIndexOf('/'))));
+                        continue;
+                    }
                     relDirs.add(rel);
                     if (rel.startsWith("resource_packs") || rel.startsWith("development_resource_packs")) {
                         resourceCnt++;
@@ -754,6 +763,8 @@ public class AddonsSectionView extends ScrollView {
                         behavior++;
                     }
                 }
+                AppLog.add(I18n.f("[addons] %s：成功 %d / 失败 %d", src.name,
+                        relDirs.size(), fails.size()));
                 ShizukuShell.sh("rm -f " + q(remote) + "; rm -rf " + q(stage) + " 2>/dev/null || true");
                 if (relDirs.isEmpty()) throw new Exception(I18n.t("没有可导入的包"));
                 String addonName = src.name.replaceAll("\\.[^.]+$", "");
@@ -763,9 +774,11 @@ public class AddonsSectionView extends ScrollView {
                         fb + fr, fb, fr);
                 AppLog.add(I18n.f("[addons] 导入 %s：%d 个包（行为 %d / 资源 %d）",
                         addonName, fb + fr, fb, fr));
+                final String detail = fails.isEmpty() ? "" : I18n.t("\n失败：") + String.join("\n", fails);
                 handler.post(() -> {
                     busy = false;
                     toast(msg);
+                    showResultDialog(msg + detail);
                     refresh();
                 });
             } catch (Throwable e) {
@@ -845,6 +858,35 @@ public class AddonsSectionView extends ScrollView {
         } catch (Throwable t) {
             AppLog.add(I18n.f("[addons] 导入失败 %s：%s", manifestPath, String.valueOf(t.getMessage())));
             return null;
+        }
+    }
+
+    /** 导入结果弹窗：成功几个、失败几个，失败的是哪个目录。 */
+    private void showResultDialog(String text) {
+        try {
+            Dialog d = new Dialog(activity);
+            d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            LinearLayout wrap = new LinearLayout(activity);
+            wrap.setOrientation(LinearLayout.VERTICAL);
+            wrap.setPadding(dp(14), dp(14), dp(14), dp(14));
+            LinearLayout panel = MinecraftUi.panel(activity, "导入结果");
+            panel.addView(MinecraftUi.text(activity, text, 9.5f, MinecraftUi.PANEL_TEXT, false));
+            Button ok = new MinecraftUi.McButton(activity, "好");
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+            lp.topMargin = dp(8);
+            panel.addView(ok, lp);
+            ok.setOnClickListener(v -> d.dismiss());
+            wrap.addView(panel);
+            d.setContentView(wrap);
+            d.show();
+            Window w = d.getWindow();
+            if (w != null) {
+                w.setBackgroundDrawable(new ColorDrawable(0x00000000));
+                w.setLayout((int) (activity.getResources().getDisplayMetrics().widthPixels * 0.92f),
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        } catch (Throwable ignored) {
         }
     }
 

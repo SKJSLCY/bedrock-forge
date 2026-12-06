@@ -69,3 +69,32 @@
 - 造 `NestedAddon/InnerPack/manifest.json` → 列表出现「嵌套行为包」；
 - 造无 manifest 的 `NoManifest` 目录 → 列表出现「NoManifest」；
 - 三个包连续两次进出 addons 页都是「共 3 个 addon（3 个包）」，不再消失。
+
+## 第三轮：把「导入失败」变成看得见的事
+
+上一轮修了扫描，但导入本身失败时用户只能看到一句小字，而且 AppLog 只在内存里 —— 出问题后无从查起。
+这一轮补三样：
+
+1. **AppLog 落盘**：每条日志追加到 /data/local/tmp/mcbds/app.log（超 2 MB 自动截到最近 1500 行），
+   出问题可以直接 db shell cat /data/local/tmp/mcbds/app.log。
+2. **导入过程逐条记账**：
+   `
+   [addons] CoolAddon.mcaddon：解压后找到 2 个 manifest
+   [addons] 导入 CoolAddon 资源包 -> resource_packs
+   [addons] 导入 CoolAddon 行为包 -> behavior_packs
+   [addons] CoolAddon.mcaddon：成功 2 / 失败 0
+   `
+   找不到 manifest 时还会把**压缩包前 12 个条目**打进日志，直接看出 archive 结构。
+3. **导入结果弹窗**：成功/失败数量 + 失败时列出具体目录，不再只闪一句 toast。
+
+真机端到端验证（.mcaddon 结构 = Packs/CoolAddon_BP|RP/manifest.json，BP 带 script 模块）：
+
+| 检查 | 结果 |
+|---|---|
+| 解压找到 2 个 manifest | ✅ |
+| 行为包 → ehavior_packs/CoolAddon 行为包 | ✅ |
+| 资源包 → esource_packs/CoolAddon 资源包 | ✅ |
+| 列表：「共 1 个 addon（2 个包）」/ 包含 2 个包：行为 1 · 资源 1 · 脚本 1 | ✅ |
+| 详情：资源包 + 脚本包（行为包带 script 模块时标为脚本包） | ✅ |
+| 退出再进入仍是「共 1 个 addon（2 个包）」 | ✅ |
+| pp.log 落盘可读 | ✅ |
