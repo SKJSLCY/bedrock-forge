@@ -361,7 +361,47 @@ public class AddonsSectionView extends ScrollView {
             a.packs.add(p);
             out.add(a);
         }
-        return out;
+        // 合并：同名的多条（重复导入留下的）并成一条；同一个包只归属一条
+        Map<String, Addon> byName = new LinkedHashMap<>();
+        List<Addon> merged = new ArrayList<>();
+        for (Addon a : out) {
+            String key = a.name == null ? "" : a.name.trim();
+            Addon exist = byName.get(key);
+            if (exist == null) {
+                byName.put(key, a);
+                merged.add(a);
+            } else {
+                for (Pack p : a.packs) {
+                    boolean dup = false;
+                    for (Pack q : exist.packs) if (q.rel.equals(p.rel)) dup = true;
+                    if (!dup) exist.packs.add(p);
+                }
+                if (a.id.startsWith("g") && exist.id.startsWith("single:")) exist.id = a.id;
+            }
+        }
+        List<Addon> dedup = merged;
+        // 合并结果写回 .bf_addons.json，让文件自我修复（否则每次进来都要再合一次）
+        try {
+            JSONObject root2 = readGroups();
+            JSONArray arr2 = root2.optJSONArray("addons");
+            if (arr2 != null && arr2.length() != dedup.size()) {
+                JSONArray fixed = new JSONArray();
+                for (Addon a : dedup) {
+                    JSONObject o = new JSONObject();
+                    o.put("id", a.id);
+                    o.put("name", a.name);
+                    o.put("time", a.time);
+                    JSONArray ps = new JSONArray();
+                    for (Pack p : a.packs) ps.put(p.rel);
+                    o.put("packs", ps);
+                    fixed.put(o);
+                }
+                root2.put("addons", fixed);
+                writeGroups(root2);
+            }
+        } catch (Throwable ignored) {
+        }
+        return dedup;
     }
 
     private JSONObject readGroups() {
@@ -384,7 +424,22 @@ public class AddonsSectionView extends ScrollView {
         try {
             JSONObject root = readGroups();
             JSONArray arr = root.optJSONArray("addons");
-            if (arr == null) arr = new JSONArray();
+            JSONArray kept = new JSONArray();
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.optJSONObject(i);
+                    if (o == null) continue;
+                    JSONArray ps = o.optJSONArray("packs");
+                    boolean overlap = false;
+                    if (ps != null) {
+                        for (int k = 0; k < ps.length() && !overlap; k++) {
+                            if (relDirs.contains(ps.optString(k, ""))) overlap = true;
+                        }
+                    }
+                    if (!overlap) kept.put(o);
+                }
+            }
+            arr = kept;
             JSONObject o = new JSONObject();
             o.put("id", "g" + System.currentTimeMillis());
             o.put("name", name);
