@@ -19,7 +19,7 @@
 | 1 | 基线台账：规模、热点、重复代码、主线程 IO 清单 | 观测 | ✅ 本节 |
 | 2 | **冷启动瘦身：页面按需构建**（首页必建，控制台/AI/设置首次点开再建） | 性能 | ✅ 本轮 |
 | 3 | 主线程 IO 治理：仍在 UI 线程的 shell / 文件调用全部移到 io 线程 | 性能 | ✅ 第 2 轮 |
-| 4 | 巨型类拆分：`MainActivity` 拆成「页面构建 / 轮询 / 动作」三块；`DeploySectionView` 按职责拆 | 可读性 | 待做 |
+| 4 | 巨型类拆分：`MainActivity` 拆成「页面构建 / 轮询 / 动作」三块；`DeploySectionView` 按职责拆 | 可读性 | 🚧 第 4 轮先拆出守护系统 |
 | 5 | 公共设施抽取：`Shell`（统一超时与错误）、`Async`（io 线程 + 主线程回调）、`UiKit`（dp/文字/面板/弹窗/Toast） | 可读性 | 🚧 第 3 轮先做了 shell 引号与版本比较 |
 | 6 | 重复流程合并：服务端 / addons / 世界 / 备份四条导入链路共用「复制 → 解压 → 落位 → 校验」 | 可读性 | 待做 |
 | 7 | 列表渲染增量化：玩家 / 备份 / 世界列表只更新变化行，不再整块重建 | 性能 | 待做 |
@@ -91,3 +91,34 @@ UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不�
 
 **回归**：`build.ps1` 通过；装机后四个页签、服务器管理、服务端分区、新增实例 → 实例下载（版本列表仍为
 `66.1 / 65.1 / 63.1 / 62.1 / 60.4 …`）、服务器设置全部正常，崩溃日志为空。
+
+## 6. 第 4 轮：从 MainActivity 拆出「守护系统」
+
+**做法（只搬不改）**：把守护系统 / 拦截记录两个二级页连同它们专属的字段与动作整体搬到新类 `GuardPages`：
+
+| 搬走的东西 | 说明 |
+|---|---|
+| `buildGuardPage()` `buildGuardLogsPage()` | 两个二级页的整块构建代码 |
+| `renderGuardList()` `renderGuardLogs()` `triggerGuardNow()` `sweepWhitelist()` `promptAddVanilla()` `addPanel()`(副本) | 只被守护页用到的渲染与动作 |
+| `guardModeButtons` `guardListBox` `guardListTitle` `guardLogBox` `guardLogMode` `guardLogQuery` `lastWhitelistSweepAt` | 守护页的 UI 状态与节流时间戳 |
+
+`MainActivity` 只留两个一行委托 + 懒加载 `guardPages()`；轮询里的白名单清扫改为
+`guardPages().sweepWhitelist()`（语义不变）。跨类访问的 `dp()` `toast()` `addPanel()`
+`showSettingsSubPage()` `dialogBtnLp()` `handler` `io` `guardExec` `plausibleName()`
+改为同包可见（真正的私有边界等后续再收紧）。
+
+**结果**：
+
+| 指标 | 改前 | 改后 |
+|---|---|---|
+| `MainActivity` | 4,069 行 | **3,635 行**（−434） |
+| 新增 `GuardPages` | — | 495 行 |
+| 全项目 | 22,125 行 | 22,199 行（+74，类是壳） |
+
+**回归**：`build.ps1` 通过；真机走查「服务器管理 → 玩家管理 → 守护系统（关闭/白名单/黑名单/撤销/原版白名单）
+→ 拦截记录（全部/白名单/黑名单）」全部正常，崩溃日志为空。
+
+**过程中踩的坑（值得记）**：整块搬迁时，`MainActivity` 里还有别的调用点（轮询里的 `sweepWhitelist`、
+`buildHome` 里的 `addPanel`），第一次编译只会报「符号找不到」；这类搬迁必须按
+「搬走定义 → 编译 → 按报错补齐跨类调用」的循环走，不能指望一次成型。另外 `static` 方法要写
+`MainActivity.xxx`，不能写成 `a.xxx`。
