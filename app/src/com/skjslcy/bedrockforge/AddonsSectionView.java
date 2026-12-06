@@ -246,7 +246,8 @@ public class AddonsSectionView extends ScrollView {
             JSONObject header = m.optJSONObject("header");
             if (header != null) {
                 String hn = header.optString("name", "");
-                if (!hn.isEmpty()) p.name = hn;
+                // 本地化键（pack.name 之类）不要当名字用，退回目录名
+                if (!hn.isEmpty() && !isLangKey(hn)) p.name = hn;
                 p.uuid = header.optString("uuid", "");
                 p.description = header.optString("description", "");
                 p.version = versionString(header.optJSONArray("version"));
@@ -750,8 +751,9 @@ public class AddonsSectionView extends ScrollView {
                 int behavior = 0, resourceCnt = 0, scripts = 0;
                 List<String> relDirs = new ArrayList<>();
                 List<String> fails = new ArrayList<>();
+                final String addonName = src.name.replaceAll("\\.[^.]+$", "");
                 for (String manifestPath : packs) {
-                    String rel = importOnePack(manifestPath);
+                    String rel = importOnePack(manifestPath, addonName);
                     if (rel == null) {
                         fails.add(manifestPath.substring(0, Math.max(0, manifestPath.lastIndexOf('/'))));
                         continue;
@@ -767,7 +769,6 @@ public class AddonsSectionView extends ScrollView {
                         relDirs.size(), fails.size()));
                 ShizukuShell.sh("rm -f " + q(remote) + "; rm -rf " + q(stage) + " 2>/dev/null || true");
                 if (relDirs.isEmpty()) throw new Exception(I18n.t("没有可导入的包"));
-                String addonName = src.name.replaceAll("\\.[^.]+$", "");
                 registerGroup(addonName, relDirs);
                 final int fb = behavior, fr = resourceCnt;
                 final String msg = I18n.f("已导入 %d 个包（行为 %d / 资源 %d）",
@@ -816,8 +817,18 @@ public class AddonsSectionView extends ScrollView {
         return list;
     }
 
-    /** 导入单个包，返回相对实例目录的路径；失败返回 null。同 UUID 的旧包先删掉。 */
-    private String importOnePack(String manifestPath) {
+    /**
+     * 导入单个包，返回相对实例目录的路径；失败返回 null。
+     *
+     * <p>两点很关键：
+     * <ul>
+     *   <li>很多 addon 的 ``header.name`` 是本地化键（``pack.name``），直接拿来当目录名会得到一堆
+     *       ``pack.name`` 目录 —— 这时用压缩包名 + 类型兜底；</li>
+     *   <li>去重只认 ``header.uuid`` 字段：以前 ``grep`` 整个 manifest，资源包依赖列表里写着行为包的
+     *       uuid 就会被误判成“同 UUID 旧包”而删掉刚导入的行为包（用户看到的就是“只有资源包”）。</li>
+     * </ul>
+     */
+    private String importOnePack(String manifestPath, String groupName) {
         try {
             JSONObject m = new JSONObject(ShizukuShell.read(manifestPath));
             JSONObject header = m.optJSONObject("header");
@@ -834,17 +845,20 @@ public class AddonsSectionView extends ScrollView {
                 }
             }
             String targetBase = resource ? "resource_packs" : "behavior_packs";
+            if (isLangKey(packName)) {
+                // 本地化键兜底：用 addon 名 + 类型做目录名
+                packName = (groupName == null || groupName.trim().isEmpty()
+                        ? "addon-" + System.currentTimeMillis() : groupName.trim())
+                        + (resource ? " RP" : " BP");
+            }
             String safe = packName.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
             if (safe.isEmpty()) safe = "addon-" + System.currentTimeMillis();
             String root = manifestPath.substring(0, manifestPath.lastIndexOf('/'));
             String dest = DeployManager.SERVER_DIR + "/" + targetBase + "/" + safe;
+            // 同 header.uuid 的旧目录先清掉（按字段比对，不用 grep 全文）
             if (!uuid.isEmpty()) {
-                String dup = ShizukuShell.sh("grep -rl " + q(uuid) + " "
-                        + q(DeployManager.SERVER_DIR + "/behavior_packs") + " "
-                        + q(DeployManager.SERVER_DIR + "/resource_packs") + " 2>/dev/null | head -n 5").trim();
-                for (String d : dup.split("\n")) {
-                    if (d.trim().isEmpty()) continue;
-                    String dir = d.trim().substring(0, d.trim().lastIndexOf('/'));
+                for (String dir : dirsWithHeaderUuid(uuid)) {
+                    if (dir.equals(dest)) continue;
                     ShizukuShell.sh("rm -rf " + q(dir));
                     AppLog.add(I18n.f("[addons] 移除同 UUID 旧包：%s", dir));
                 }
@@ -853,11 +867,69 @@ public class AddonsSectionView extends ScrollView {
                     + q(DeployManager.SERVER_DIR + "/" + targetBase)
                     + "; mv " + q(root) + " " + q(dest) + " || { mkdir -p " + q(dest)
                     + "; cp -a " + q(root) + "/. " + q(dest) + "/; }");
-            AppLog.add(I18n.f("[addons] 导入 %s -> %s", packName, targetBase));
+            AppLog.add(I18n.f("[addons] 导入 %s -> %s", safe, targetBase));
             return targetBase + "/" + safe;
         } catch (Throwable t) {
             AppLog.add(I18n.f("[addons] 导入失败 %s：%s", manifestPath, String.valueOf(t.getMessage())));
             return null;
+        }
+    }
+
+    /** 名字是不是本地化键（``pack.name`` / ``pack.description`` 这种）。 */
+    private static boolean isLangKey(String name) {
+        if (name == null) return true;
+        String n = name.trim();
+        if (n.isEmpty()) return true;
+        // 形如 x.y 的纯 ASCII 标识、且没有中文/空格 → 当成本地化键
+        return n.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+");
+    }
+
+    /**
+     * 找出 behavior_packs / resource_packs 里 **header.uuid** 等于给定值的目录。
+     *
+     * <p>不能 grep 整个 manifest：资源包的 dependencies 里会写着行为包的 uuid，
+     * grep 会把「被依赖的另一个包」当成重复项删掉 —— 这正是“只导入了一个包”的根因。
+     * 所以这里把 manifest 取回来用 JSON 解析，只比 header.uuid。
+     */
+    private List<String> dirsWithHeaderUuid(String uuid) {
+        List<String> out = new ArrayList<>();
+        StringBuilder cmd = new StringBuilder();
+        for (String base : BEHAVIOR_DIRS) {
+            cmd.append(scanScript(base, "@@BP"));
+        }
+        for (String base : RESOURCE_DIRS) {
+            cmd.append(scanScript(base, "@@RP"));
+        }
+        cmd.append("true");
+        String raw = "";
+        try {
+            raw = ShizukuShell.sh(cmd.toString());
+        } catch (Throwable ignored) {
+        }
+        String dir = null;
+        StringBuilder json = new StringBuilder();
+        for (String line : raw.split("\n")) {
+            if (line.startsWith("@@BP ") || line.startsWith("@@RP ")) {
+                if (dir != null && headerUuidEquals(json.toString(), uuid)) out.add(dir);
+                dir = line.substring(5).trim();
+                int bar = dir.indexOf('|');
+                if (bar >= 0) dir = dir.substring(0, bar);
+                json.setLength(0);
+            } else if (dir != null) {
+                json.append(line).append('\n');
+            }
+        }
+        if (dir != null && headerUuidEquals(json.toString(), uuid)) out.add(dir);
+        return out;
+    }
+
+    private static boolean headerUuidEquals(String manifest, String uuid) {
+        try {
+            JSONObject m = new JSONObject(manifest);
+            JSONObject header = m.optJSONObject("header");
+            return header != null && uuid.equalsIgnoreCase(header.optString("uuid", ""));
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 
