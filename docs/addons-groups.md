@@ -43,3 +43,29 @@
 
 现在改成**一次 shell 批量取回**（`for d in ...; do [ -f ... ] && { echo @@BP $d; cat ...; }; done`），
 加上分组只依赖 `.bf_addons.json`，与世界的启用状态无关，所以退出再进来一定还在。
+
+## 第二轮修复：为什么「导入成功但列表里看不到」
+
+老扫描只认 `<包目录>/manifest.json`（深度 0）。而 `.mcaddon` 常见两种形态会让这条判断失效：
+
+| 形态 | 老逻辑结果 |
+|---|---|
+| `behavior_packs/MyAddon/InnerPack/manifest.json`（包里再套一层） | 整条不列 → **看不见** |
+| 解压出来的目录里没有 manifest（只有子目录 / 只有 assets） | 整条不列 → **看不见** |
+
+现在每个目录都会往下找一到两层 manifest；**找不到 manifest 的目录也照样列出来**（名字用目录名），
+宁可多显示一条，也不让用户以为“导入没成功”。
+
+另外加了两样排查手段：
+
+1. 页面多一个 **「显示系统包（诊断）」** 按钮 —— 关掉 `isBuiltinPack` 过滤，把 BDS 自带的
+   `vanilla` / `chemistry` / `experimental_*` 一起列出来。如果用户自己的包被这个名字规则误杀，
+   点开就能看见，也能立刻确认是过滤问题。
+2. 扫描结果、读取失败都写进 `AppLog`（App 的「日志」页可见）：
+   `[addons] 扫描到 N 个包` / `[addons] 读取失败：…`。
+
+真机验证（Redmi apollo）：
+
+- 造 `NestedAddon/InnerPack/manifest.json` → 列表出现「嵌套行为包」；
+- 造无 manifest 的 `NoManifest` 目录 → 列表出现「NoManifest」；
+- 三个包连续两次进出 addons 页都是「共 3 个 addon（3 个包）」，不再消失。

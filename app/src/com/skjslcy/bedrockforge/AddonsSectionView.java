@@ -7,6 +7,7 @@ import android.app.Dialog;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -41,6 +42,8 @@ public class AddonsSectionView extends ScrollView {
     private final LinearLayout col;
     private final TextView status;
     private boolean busy;
+    /** 诊断用：连 BDS 自带包一起列出来（排查“导入的包看不见”）。 */
+    private boolean showBuiltin;
 
     /** 单个包（行为包 / 资源包 / 脚本包）。 */
     private static final class Pack {
@@ -117,6 +120,16 @@ public class AddonsSectionView extends ScrollView {
         rlp.topMargin = dp(5);
         head.addView(refresh, rlp);
         refresh.setOnClickListener(v -> refresh());
+        final Button sys = new MinecraftUi.McButton(activity, "显示系统包（诊断）");
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        slp.topMargin = dp(5);
+        head.addView(sys, slp);
+        sys.setOnClickListener(v -> {
+            showBuiltin = !showBuiltin;
+            sys.setText(showBuiltin ? "隐藏系统包" : "显示系统包（诊断）");
+            refresh();
+        });
         col.addView(head, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         refresh();
@@ -147,11 +160,14 @@ public class AddonsSectionView extends ScrollView {
             try {
                 String world = levelName();
                 List<Addon> addons = group(scanPacks(world));
+                Log.i("bf-addons", "refresh: world=" + world + " groups=" + addons.size());
                 handler.post(() -> {
                     busy = false;
                     render(world, addons);
                 });
             } catch (Throwable e) {
+                Log.i("bf-addons", "refresh failed: " + e);
+                AppLog.add(I18n.f("[addons] 读取失败：%s", String.valueOf(e.getMessage())));
                 handler.post(() -> {
                     busy = false;
                     status.setText(I18n.t("读取失败：") + e.getMessage());
@@ -160,18 +176,22 @@ public class AddonsSectionView extends ScrollView {
         }, "addons-scan").start();
     }
 
-    /** 一次 shell 扫完所有包目录，并把每个 manifest 一起带回来。 */
+    /**
+     * 一次 shell 扫完所有包目录，并把每个 manifest 一起带回来。
+     *
+     * <p>**不要求 manifest 就在包目录根上**：.mcaddon 里常见 `包里再套一层 pack 目录` 的结构，
+     * 老逻辑（只认 <dir>/manifest.json）会把这类包整条漏掉 —— 表现就是“导入成功了但列表里没有”。
+     * 现在每个目录会往下找一层，找不到 manifest 的目录也会照样列出来（名字用目录名）。
+     */
     private List<Pack> scanPacks(String world) {
         Map<String, Boolean> onBp = enabledMap(world, "world_behavior_packs.json");
         Map<String, Boolean> onRp = enabledMap(world, "world_resource_packs.json");
         StringBuilder cmd = new StringBuilder();
         for (String base : BEHAVIOR_DIRS) {
-            cmd.append("for d in ").append(q(DeployManager.SERVER_DIR + "/" + base)).append("/*; do ")
-                    .append("[ -f \"$d/manifest.json\" ] && { echo \"@@BP $d\"; cat \"$d/manifest.json\"; echo; }; done; ");
+            cmd.append(scanScript(base, "@@BP"));
         }
         for (String base : RESOURCE_DIRS) {
-            cmd.append("for d in ").append(q(DeployManager.SERVER_DIR + "/" + base)).append("/*; do ")
-                    .append("[ -f \"$d/manifest.json\" ] && { echo \"@@RP $d\"; cat \"$d/manifest.json\"; echo; }; done; ");
+            cmd.append(scanScript(base, "@@RP"));
         }
         cmd.append("true");
         String out = "";
@@ -187,7 +207,9 @@ public class AddonsSectionView extends ScrollView {
                 if (cur != null) finishPack(cur, json.toString(), onBp, onRp, list);
                 cur = new Pack();
                 cur.resource = line.startsWith("@@RP ");
-                cur.dir = line.substring(5).trim();
+                String rest = line.substring(5).trim();
+                int bar = rest.indexOf('|');
+                cur.dir = bar >= 0 ? rest.substring(0, bar) : rest;
                 String prefix = DeployManager.SERVER_DIR + "/";
                 cur.rel = cur.dir.startsWith(prefix) ? cur.dir.substring(prefix.length()) : cur.dir;
                 cur.name = cur.rel.substring(cur.rel.lastIndexOf('/') + 1);
@@ -197,11 +219,28 @@ public class AddonsSectionView extends ScrollView {
             }
         }
         if (cur != null) finishPack(cur, json.toString(), onBp, onRp, list);
+        Log.i("bf-addons", "scan: raw=" + out.length() + " packs=" + list.size()
+                + " bp_on=" + onBp.size() + " rp_on=" + onRp.size());
+        AppLog.add(I18n.f("[addons] 扫描到 %d 个包", list.size()));
         return list;
+    }
+
+    /** 每个 base 目录下的扫描脚本：目录 →(最多两层) manifest。 */
+    private static String scanScript(String base, String tag) {
+        String root = q(DeployManager.SERVER_DIR + "/" + base);
+        return "for d in " + root + "/*; do [ -d \"$d\" ] || continue; "
+                + "m=\"$d/manifest.json\"; [ -f \"$m\" ] || m=$(find \"$d\" -maxdepth 2 -name manifest.json 2>/dev/null | head -n 1); "
+                + "echo \"" + tag + " $d\"; "
+                + "[ -n \"$m\" ] && { cat \"$m\"; echo; }; "
+                + "done; ";
     }
 
     private void finishPack(Pack p, String manifest, Map<String, Boolean> onBp,
                             Map<String, Boolean> onRp, List<Pack> out) {
+        if (manifest.trim().isEmpty()) {
+            // 没有 manifest 的目录也列出来，避免“导入了但看不见”
+            Log.i("bf-addons", "no manifest: " + p.rel);
+        }
         try {
             JSONObject m = new JSONObject(manifest);
             JSONObject header = m.optJSONObject("header");
@@ -226,7 +265,7 @@ public class AddonsSectionView extends ScrollView {
             }
         } catch (Throwable ignored) {
         }
-        if (isBuiltinPack(p.rel)) return;
+        if (!showBuiltin && isBuiltinPack(p.rel)) return;
         Boolean on = (p.resource ? onRp : onBp).get(p.uuid.toLowerCase());
         p.enabled = on != null && on;
         out.add(p);
