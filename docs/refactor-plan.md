@@ -178,3 +178,24 @@ UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不�
 
 **脚本坑（第 4 条）**：`Shizuku`（第三方 `rikka.shizuku.Shizuku`）和 `PackageManager` 是**类**不是成员，
 自动补 `a.` 会变成 `a.Shizuku`；这类名字要在纠偏阶段单独识别，改成补 import 而不是补前缀。
+
+## 10. 第 8 轮：拆出控制台页
+
+搬进 `ConsolePage`（232 行）：`buildConsole`（140）、`updateLogs`（48，日志增量渲染）、
+`isConsoleNearBottom`、`logColor` / `rawLogColor`、`isGametimeNoise`、`isAutomationNoise`。
+`MainActivity` 留 `buildConsole()` / `updateLogs()` 两个一行委托 + 懒加载 `consolePage()`；
+控制台字段（`consoleText` `consoleInput` `consoleScroll` `consoleRenderedCount` `lastLogUpdateMs`
+`consoleUserScrollY` `consoleRestoring`）改为同包可见。
+
+| 指标 | 第 7 轮后 | 第 8 轮后 |
+|---|---|---|
+| `MainActivity` | 2,784 行 | **2,592 行** |
+| `ConsolePage` | — | 232 行 |
+| 全项目 | 22,323 行 | 22,363 行 |
+
+真机验证：控制台页显示「控制台 / 终端 / 日志 / INFO WARN / 等待服务端日志…」；
+起服务端 25 秒后回到控制台，日志已增量出现（`Opening level 'worlds/cs/db'`、`Server started.`），
+滚动与着色正常，崩溃日志为空。
+
+**脚本坑（第 5 条）**：搬 `buildConsole` 时它自己会调 `insertSymbol`，而 `MainActivity` 里原本就有同名实现 ——
+委托加进去后变成「重复定义」。所以拆方法前要先 `grep` 同名方法，确认委托不会与现有实现撞名。

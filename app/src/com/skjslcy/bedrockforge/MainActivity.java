@@ -158,15 +158,15 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     Button restartBtn;
     TextView shizukuNote;
 
-    private TextView consoleText;
-    private EditText consoleInput;
+    TextView consoleText;
+    EditText consoleInput;
     ScrollView consoleScroll;
     private int lastLogCount = -1;
     /** 控制台用户滚动位置，用于 setText 后恢复（setText 会把 scrollY 归零）。 */
-    private int consoleUserScrollY = 0;
-    private boolean consoleRestoring = false;
+    int consoleUserScrollY = 0;
+    boolean consoleRestoring = false;
     private String lastLogTail = "";
-    private long lastLogUpdateMs = 0L;
+    long lastLogUpdateMs = 0L;
 
     private LinearLayout chatMessages;
     private ScrollView chatScroll;
@@ -208,7 +208,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     /** 守护系统页内控件引用（用于原地刷新，避免整页重建）。 */
 
     /** 控制台已渲染到的日志下标（增量追加用）。 */
-    private int consoleRenderedCount = 0;
+    int consoleRenderedCount = 0;
     /** 上次读到的 online-mode，供属性缓存命中时复用。 */
     private boolean lastCfgOnline = false;
     private long lastExternalCheckAt = 0;
@@ -1147,154 +1147,14 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return lp;
     }
 
-    private View buildConsole() {
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView title = MinecraftUi.text(this, "控制台", 18, Color.WHITE, true);
-        title.setShadowLayer(dp(2), dp(2), 0, 0xFF1A1A1A);
-        header.addView(title, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        Button termBtn = new MinecraftUi.McButton(this, "终端");
-        LinearLayout.LayoutParams termLp = new LinearLayout.LayoutParams(dp(78), dp(40));
-        termLp.rightMargin = dp(5);
-        header.addView(termBtn, termLp);
-        termBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showTerminalDialog(); }
-        });
-
-        Button logBtn = new MinecraftUi.McButton(this, "日志");
-        header.addView(logBtn, new LinearLayout.LayoutParams(dp(78), dp(40)));
-        logBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showLogDialog(); }
-        });
-        page.addView(header, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout frame = MinecraftUi.panel(this, null);
-        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        flp.topMargin = dp(8);
-        page.addView(frame, flp);
-
-        LinearLayout terminal = new LinearLayout(this);
-        terminal.setOrientation(LinearLayout.VERTICAL);
-        terminal.setBackground(MinecraftUi.terminalDrawable(this));
-        terminal.setPadding(dp(8), dp(6), dp(8), dp(8));
-        frame.addView(terminal, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        LinearLayout legend = new LinearLayout(this);
-        legend.setOrientation(LinearLayout.HORIZONTAL);
-        legend.setGravity(Gravity.CENTER_VERTICAL);
-        addLegend(legend, "INFO", MinecraftUi.MINIMAL ? MinecraftUi.GREEN : 0xFF7EE787);
-        addLegend(legend, "WARN", MinecraftUi.MINIMAL ? MinecraftUi.AMBER : 0xFFFFD166);
-        addLegend(legend, "ERROR", MinecraftUi.MINIMAL ? MinecraftUi.RED : 0xFFFF6B6B);
-        addLegend(legend, "DEBUG", MinecraftUi.MINIMAL ? MinecraftUi.ACCENT : 0xFF79C0FF);
-        terminal.addView(legend, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        consoleScroll = new ScrollView(this);
-        consoleScroll.setFillViewport(true);
-        consoleScroll.setOnScrollChangeListener(new View.OnScrollChangeListener() {
-            @Override public void onScrollChange(View v, int sx, int sy, int ox, int oy) {
-                if (!consoleRestoring) consoleUserScrollY = sy;
-            }
-        });
-
-        consoleText = MinecraftUi.text(this, "等待服务端日志…", 9.5f, 0xFFD0D0D0, false);
-        consoleText.setTypeface(Typeface.MONOSPACE);
-        consoleText.setTextIsSelectable(true);
-        consoleText.setLineSpacing(dp(2), 1f);
-        consoleScroll.addView(consoleText, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        terminal.addView(consoleScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        TextView symbolLabel = MinecraftUi.text(this, "快捷符号", 10, Color.WHITE, true);
-        symbolLabel.setShadowLayer(dp(1.5f), dp(1.5f), 0, 0xFF1A1A1A);
-        symbolLabel.setPadding(0, dp(8), 0, dp(4));
-        page.addView(symbolLabel);
-
-        LinearLayout symbolFrame = MinecraftUi.panel(this, null);
-        symbolFrame.setPadding(dp(6), dp(5), dp(6), dp(5));
-        page.addView(symbolFrame, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        HorizontalScrollView symbolScroll = new HorizontalScrollView(this);
-        symbolScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout symbolRow = new LinearLayout(this);
-        symbolRow.setOrientation(LinearLayout.HORIZONTAL);
-        String[] symbols = {"/", "~", "^", "@", ":", "\"", "[", "]", "{", "}", "<", ">", "!", "?", "=", ",", "."};
-        for (final String symbol : symbols) {
-            Button b = new MinecraftUi.McButton(this, symbol);
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(42), dp(40));
-            blp.setMargins(dp(2), 0, dp(2), 0);
-            symbolRow.addView(b, blp);
-            b.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { insertSymbol(symbol); }
-            });
-        }
-        symbolScroll.addView(symbolRow, new HorizontalScrollView.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        symbolFrame.addView(symbolScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout inputRow = new LinearLayout(this);
-        inputRow.setOrientation(LinearLayout.HORIZONTAL);
-        inputRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams irlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        irlp.topMargin = dp(6);
-        page.addView(inputRow, irlp);
-
-        consoleInput = new EditText(this);
-        consoleInput.setSingleLine(true);
-        consoleInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        consoleInput.setTextColor(MinecraftUi.MINIMAL ? MinecraftUi.PANEL_TEXT : 0xFFB8FFB0);
-        consoleInput.setHintTextColor(MinecraftUi.MINIMAL ? MinecraftUi.PANEL_MUTED : 0xFF6A8A6A);
-        consoleInput.setHint(I18n.t("输入命令，如 list"));
-        consoleInput.setTypeface(Typeface.MONOSPACE);
-        consoleInput.setBackground(MinecraftUi.terminalDrawable(this));
-        consoleInput.setPadding(dp(9), dp(8), dp(9), dp(8));
-        consoleInput.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        inputRow.addView(consoleInput, new LinearLayout.LayoutParams(0, dp(42), 1f));
-
-        Button send = new MinecraftUi.McButton(this, "发送");
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(70), dp(42));
-        slp.leftMargin = dp(7);
-        inputRow.addView(send, slp);
-        send.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { sendCommand(); }
-        });
-        consoleInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-            @Override
-            public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent event) {
-                if (actionId == EditorInfo.IME_ACTION_SEND) {
-                    sendCommand();
-                    return true;
-                }
-                return false;
-            }
-        });
-
-        return page;
-    }
-
-    private void addLegend(LinearLayout row, String label, int color) {
+    void addLegend(LinearLayout row, String label, int color) {
         TextView t = MinecraftUi.text(this, label, 8, color, true);
         t.setPadding(0, 0, dp(10), 0);
         row.addView(t);
     }
 
-    private void insertSymbol(String symbol) {
+    void insertSymbol(String symbol) {
         if (consoleInput == null) return;
         int start = consoleInput.getSelectionStart();
         if (start < 0) start = consoleInput.getText().length();
@@ -1305,7 +1165,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         consoleInput.requestFocus();
     }
 
-    private void showTerminalDialog() {
+    void showTerminalDialog() {
         if (ServerManager.get().isRunning()) {
             toast(I18n.t("请先停止服务端"));
             return;
@@ -1346,7 +1206,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         }
     }
 
-    private void showLogDialog() {
+    void showLogDialog() {
         final Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
@@ -1426,23 +1286,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         }
     }
 
-    private static int logColor(String line) {
-        return ThemeManager.mapTextColor(rawLogColor(line));
-    }
 
-    private static int rawLogColor(String line) {
-        String u = line.toUpperCase();
-        if (u.contains("WARN]") || u.contains("WARNING")) return 0xFFFFD166;
-        if (u.contains("ERROR]") || u.contains("FATAL]") || u.contains("SEVERE]")) return 0xFFFF6B6B;
-        if (u.contains("DEBUG]")) return 0xFF79C0FF;
-        if (u.contains("INFO]")) return 0xFF7EE787;
-        if (line.startsWith("at ") || line.startsWith("\tat ") || u.contains("CAUSED BY:")) return 0xFF9A9A9A;
-        if (line.startsWith("#")) return 0xFF5BC236;
-        if (u.contains("LOADING")) return 0xFF79C0FF;
-        if (u.contains("SERVER STARTED")) return 0xFF7EE787;
-        if (u.contains("ERROR") || u.contains("EXCEPTION") || u.contains("FAILED")) return 0xFFFF6B6B;
-        return 0xFFD0D0D0;
-    }
 
     private AiAssistantView aiAssistantView;
 
@@ -2041,6 +1885,22 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
      */
 
     /** 玩家管理页的「守护系统」入口。 */
+    /** 控制台页（终端视图 + 日志渲染 + 命令输入），实现在 ConsolePage。 */
+    private ConsolePage consolePage;
+
+    ConsolePage consolePage() {
+        if (consolePage == null) consolePage = new ConsolePage(this);
+        return consolePage;
+    }
+
+    private View buildConsole() {
+        return consolePage().buildConsole();
+    }
+
+    private void updateLogs() {
+        consolePage().updateLogs();
+    }
+
     /** 首页状态刷新（运行灯 / 负荷 / 在线人数 / TPS / 日志起点），实现在 StatusPoller。 */
     private StatusPoller statusPoller;
 
@@ -2888,7 +2748,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         }, 75000);
     }
 
-    private void sendCommand() {
+    void sendCommand() {
         if (consoleInput == null) return;
         String cmd = consoleInput.getText().toString().trim();
         if (cmd.isEmpty()) return;
@@ -2903,77 +2763,10 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
 
 
     /** 自动化命令的回显与服务端拒绝回复：只在控制台隐藏，不影响功能。 */
-    private boolean isAutomationNoise(String line) {
-        String t = line == null ? "" : line.trim();
-        if (t.startsWith("> kick ") || t.equals("> list")
-                || t.startsWith("> time query gametime")) return true;
-        if (t.contains("No targets matched selector")) return true;
-        if (t.startsWith("Could not find player")) return true;
-        return false;
-    }
 
-    private boolean isGametimeNoise(String line) {
-        String t = line == null ? "" : line;
-        return t.contains("time query gametime") || t.contains("Gametime is")
-                || t.contains("players online:") || t.trim().equals("> list");
-    }
 
-    private void updateLogs() {
-        if (consoleText == null) return;
-        String[] logs = ServerManager.get().getLogs();
-        long now = System.currentTimeMillis();
-        if (now - lastLogUpdateMs < 200) return;
-
-        // 日志被裁剪/重启：整段重建一次
-        if (logs.length < consoleRenderedCount) {
-            lastLogUpdateMs = now;
-            consoleRenderedCount = 0;
-            consoleText.setText(I18n.t("等待服务端日志…"));
-        }
-        if (logs.length <= consoleRenderedCount) return;
-
-        lastLogUpdateMs = now;
-        boolean stick = isConsoleNearBottom();
-        SpannableStringBuilder sb = new SpannableStringBuilder();
-        int[] listRemain = {-1};
-        for (int i = consoleRenderedCount; i < logs.length; i++) {
-            String line = logs[i];
-            int onlineCnt = ListOutput.parseOnlineCount(line);
-            if (onlineCnt >= 0) {
-                listRemain[0] = onlineCnt;
-                continue;
-            }
-            if (ListOutput.isNameLine(line, listRemain)) continue;
-            if (isGametimeNoise(line) && logColor(line) != MinecraftUi.RED) continue;
-            if (isAutomationNoise(line)) continue;
-            int st = sb.length();
-            sb.append(line).append('\n');
-            sb.setSpan(new ForegroundColorSpan(
-                    ThemeManager.mapTextColor(logColor(line))), st, sb.length(),
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        consoleRenderedCount = logs.length;
-        if (sb.length() == 0) return;
-        // 追加而不是整体 setText：追加不会重置 ScrollView 的滚动位置，
-        // 彻底消除“回弹顶部 / 抽搐”的观感。
-        consoleText.append(sb);
-        if (stick && consoleScroll != null) {
-            consoleScroll.post(new Runnable() {
-                @Override public void run() {
-                    consoleScroll.fullScroll(View.FOCUS_DOWN);
-                }
-            });
-        }
-    }
 
     /** 控制台是否已贴近底部；只有贴近时才自动跟随新日志。 */
-    private boolean isConsoleNearBottom() {
-        if (consoleScroll == null) return true;
-        View child = consoleScroll.getChildAt(0);
-        if (child == null) return true;
-        int diff = child.getBottom() - (consoleScroll.getHeight() + consoleScroll.getScrollY());
-        return diff <= dp(48);
-    }
 
     private void fetchStatus() {
         final boolean running = ServerManager.get().isRunning();
