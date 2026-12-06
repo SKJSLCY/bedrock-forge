@@ -77,19 +77,19 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     View settingsPage;
     private FrameLayout settingsHost;
     private TextView settingsTitle;
-    private LinearLayout homeCol;
-    private LinearLayout homeDeployGuide;
-    private TextView homeGuideText;
-    private Button homeGuideRuntimeBtn;
-    private Button homeGuideServerBtn;
+    LinearLayout homeCol;
+    LinearLayout homeDeployGuide;
+    TextView homeGuideText;
+    Button homeGuideRuntimeBtn;
+    Button homeGuideServerBtn;
     private int lastDeployVersion = 0;    private View manageList;
     private TextView manageTitle;
     boolean manageSectionOpen = false;
     private final Button[] manageButtons = new Button[9];
-    private volatile boolean canRuntime = false;
-    private volatile boolean canServer = false;
+    volatile boolean canRuntime = false;
+    volatile boolean canServer = false;
 
-    private volatile boolean gatingLoaded = false;
+    volatile boolean gatingLoaded = false;
 
     private static final String[] MANAGE_LABELS = {
             "服务端", "运行环境", "服务器设置", "addons管理",
@@ -135,16 +135,16 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     TextView themeWallpaperStatus;
     TextView lampText;
     TextView runStateValue;
-    private TextView playersValue;
-    private TextView serverTypeValue;
-    private TextView serverVersionValue;
-    private TextView gameVersionValue;
+    TextView playersValue;
+    TextView serverTypeValue;
+    TextView serverVersionValue;
+    TextView gameVersionValue;
     TextView ipValue;
     TextView worldValue;
-    private TextView onlineModeValue;
+    TextView onlineModeValue;
     TextView uptimeValue;
     String liveLevel = "";
-    private String liveGameVersion = "";
+    String liveGameVersion = "";
     private int liveProtocol = 0;
     TextView cpuValue;
     TextView memValue;
@@ -893,231 +893,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     }
 
 
-    private View buildHome() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(false);
-        scroll.setClipToPadding(false);
 
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(0, 0, 0, dp(6));
-        homeCol = col;
-        scroll.addView(col, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // 服务器信息
-        LinearLayout info = MinecraftUi.panel(this, "服务器信息");
-        addPanel(col, info);
-
-        serverTypeValue = addInfoRow(info, I18n.t("服务器类型"), "Minecraft BDS");
-        serverVersionValue = addInfoRow(info, I18n.t("服务端版本"), "--");
-        gameVersionValue = addInfoRow(info, I18n.t("游戏版本"), "--");
-        ipValue = addInfoRow(info, I18n.t("IP 地址"), "--");
-        worldValue = addInfoRow(info, I18n.t("端口 / 世界"), port + " · " + worldName);
-        onlineModeValue = addInfoRow(info, I18n.t("在线模式"), "--");
-        uptimeValue = addInfoRow(info, I18n.t("运行时长"), I18n.t("未运行"));
-
-        LinearLayout statusRow = new LinearLayout(this);
-        statusRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        srLp.topMargin = dp(7);
-        info.addView(statusRow, srLp);
-
-        LinearLayout stateBox = MinecraftUi.slot(this);
-        stateBox.setPadding(dp(10), dp(8), dp(10), dp(10));
-        TextView stateLabel = MinecraftUi.text(this, "运行状态", 10, MinecraftUi.PANEL_MUTED, true);
-        stateBox.addView(stateLabel);
-        runStateValue = MinecraftUi.text(this, "关闭", 23, MinecraftUi.RED, true);
-        stateBox.addView(runStateValue);
-        statusRow.addView(stateBox, weightParams(1, 0, 0, 4));
-
-        LinearLayout playerBox = MinecraftUi.slot(this);
-        playerBox.setPadding(dp(10), dp(8), dp(10), dp(10));
-        TextView playerLabel = MinecraftUi.text(this, "玩家在线", 10, MinecraftUi.PANEL_MUTED, true);
-        playerBox.addView(playerLabel);
-        playersValue = MinecraftUi.text(this, "--/--", 23, MinecraftUi.GREEN, true);
-        playerBox.addView(playersValue);
-        statusRow.addView(playerBox, weightParams(1, 4, 0, 0));
-
-        // 服务器负荷
-        LinearLayout load = MinecraftUi.panel(this, "服务器负荷");
-        addPanel(col, load);
-
-        LinearLayout row1 = new LinearLayout(this);
-        row1.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams r1lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        r1lp.topMargin = dp(2);
-        load.addView(row1, r1lp);
-
-        LinearLayout cpuCell = metricCell(MinecraftUi.PixelIconView.CPU, I18n.t("设备 CPU"));
-        cpuValue = (TextView) cpuCell.getTag();
-        cpuBar = new MinecraftUi.SegmentBar(this);
-        LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(9));
-        cblp.topMargin = dp(7);
-        cpuCell.addView(cpuBar, cblp);
-        row1.addView(cpuCell, metricParams(1, 0, 0, 4));
-
-        LinearLayout memCell = metricCell(MinecraftUi.PixelIconView.MEM, I18n.t("设备内存"));
-        memValue = (TextView) memCell.getTag();
-        memBar = new MinecraftUi.SegmentBar(this);
-        LinearLayout.LayoutParams mblp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(9));
-        mblp.topMargin = dp(7);
-        memCell.addView(memBar, mblp);
-        row1.addView(memCell, metricParams(1, 4, 0, 0));
-
-        LinearLayout row2 = new LinearLayout(this);
-        row2.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        r2lp.topMargin = dp(7);
-        load.addView(row2, r2lp);
-
-        LinearLayout netCell = metricCell(MinecraftUi.PixelIconView.NET, I18n.t("网络吞吐"));
-        netValue = (TextView) netCell.getTag();
-        netValue.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        netValue.setSingleLine(true);
-        netValue.setEllipsize(TextUtils.TruncateAt.END);
-        row2.addView(netCell, metricParams(1, 0, 0, 4));
-
-        LinearLayout tpsCell = metricCell(MinecraftUi.PixelIconView.TPS, I18n.t("服务器 TPS"));
-        tpsValue = (TextView) tpsCell.getTag();
-        tpsBar = new MinecraftUi.SegmentBar(this);
-        LinearLayout.LayoutParams tblp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(9));
-        tblp.topMargin = dp(7);
-        tpsCell.addView(tpsBar, tblp);
-        row2.addView(tpsCell, metricParams(1, 4, 0, 0));
-
-        // 启动 / 停止 / 重启
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.topMargin = dp(10);
-        col.addView(buttons, blp);
-
-        startBtn = new MinecraftUi.McButton(this, "启动");
-        stopBtn = new MinecraftUi.McButton(this, "停止");
-        restartBtn = new MinecraftUi.McButton(this, "重启");
-        if (MinecraftUi.MINIMAL) {
-            ((MinecraftUi.McButton) startBtn).setPrimaryStyle();
-            stopBtn.setTextColor(MinecraftUi.PANEL_TEXT);
-            restartBtn.setTextColor(MinecraftUi.PANEL_TEXT);
-        } else if (MinecraftUi.ORE) {
-            ((MinecraftUi.McButton) startBtn).setPrimaryStyle();
-        } else {
-            startBtn.setTextColor(0xFFE8FFE0);
-            stopBtn.setTextColor(0xFFFFE0E0);
-            restartBtn.setTextColor(Color.WHITE);
-        }
-
-        buttons.addView(startBtn, buttonParams(0, 4));
-        buttons.addView(stopBtn, buttonParams(4, 4));
-        buttons.addView(restartBtn, buttonParams(4, 0));
-
-        startBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { startServer(); }
-        });
-        stopBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { stopServer(); }
-        });
-        restartBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { restartServer(); }
-        });
-
-        Button manageBtn = new MinecraftUi.McButton(this, "服务器管理");
-        LinearLayout.LayoutParams manageLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        manageLp.topMargin = dp(8);
-        col.addView(manageBtn, manageLp);
-        manageBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showManagePage(); }
-        });
-
-        shizukuNote = MinecraftUi.text(this, "Shizuku 检查中…", 9, 0xFFD8C7AE, false);
-        shizukuNote.setPadding(0, dp(7), 0, 0);
-        col.addView(shizukuNote);
-
-        homeDeployGuide = MinecraftUi.panel(this, "开始部署");
-        homeGuideText = MinecraftUi.text(this,
-                I18n.t("还没有部署服务器。\n\n")
-                        + I18n.t("1. 先部署运行环境（Box64 + Ubuntu）\n")
-                        + I18n.t("2. 再部署服务端（BDS）\n")
-                        + I18n.t("3. 回到首页启动服务器\n\n")
-                        + I18n.t("运行服务端需要 Shizuku；首次使用请看权限管理里的启动指引。"),
-                10, MinecraftUi.PANEL_TEXT, false);
-        homeDeployGuide.addView(homeGuideText);
-
-        homeGuideRuntimeBtn = new MinecraftUi.McButton(this, "去部署运行环境");
-        LinearLayout.LayoutParams grlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        grlp.topMargin = dp(8);
-        homeDeployGuide.addView(homeGuideRuntimeBtn, grlp);
-        homeGuideRuntimeBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                showManagePage();
-                openManageSection(1);
-            }
-        });
-
-        homeGuideServerBtn = new MinecraftUi.McButton(this, "去部署服务端");
-        LinearLayout.LayoutParams gslp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        gslp.topMargin = dp(5);
-        homeDeployGuide.addView(homeGuideServerBtn, gslp);
-        homeGuideServerBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (!canRuntime || !homeGuideServerBtn.isEnabled()) {
-                    toast(I18n.t("请先部署运行环境"));
-                    return;
-                }
-                showManagePage();
-                openManageSection(0);
-            }
-        });
-
-        col.addView(homeDeployGuide, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        for (int i = 0; i < col.getChildCount() - 1; i++) {
-            col.getChildAt(i).setVisibility(View.GONE);
-        }
-        refreshHomeDeployState();
-
-        return scroll;
-    }
-
-    private LinearLayout metricCell(int icon, String label) {
-        LinearLayout cell = MinecraftUi.slot(this);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cell.setLayoutParams(lp);
-        cell.setPadding(dp(9), dp(8), dp(9), dp(9));
-
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        MinecraftUi.PixelIconView ic = new MinecraftUi.PixelIconView(this);
-        ic.set(icon, MinecraftUi.MINIMAL ? MinecraftUi.PANEL_MUTED : 0xFF2F4F1F);
-        LinearLayout.LayoutParams iclp = new LinearLayout.LayoutParams(dp(13), dp(13));
-        iclp.rightMargin = dp(6);
-        head.addView(ic, iclp);
-        TextView lab = MinecraftUi.text(this, label, 10, MinecraftUi.PANEL_MUTED, true);
-        head.addView(lab);
-        cell.addView(head);
-
-        TextView val = MinecraftUi.text(this, "--", 21, 0xFF111111, true);
-        val.setPadding(0, dp(4), 0, 0);
-        cell.addView(val);
-        cell.setTag(val);
-        return cell;
-    }
-
-    private TextView addInfoRow(LinearLayout panel, String label, String value) {
+    TextView addInfoRow(LinearLayout panel, String label, String value) {
         TextView v = MinecraftUi.valueText(this, value);
         LinearLayout row = MinecraftUi.infoRow(this, label, v);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -1128,18 +906,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     }
 
 
-    private LinearLayout.LayoutParams metricParams(float weight, int left, int top, int right) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(86), weight);
-        lp.setMargins(dp(left), dp(top), dp(right), 0);
-        return lp;
-    }
 
-    private LinearLayout.LayoutParams weightParams(float weight, int left, int top, int right) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, weight);
-        lp.setMargins(dp(left), dp(top), dp(right), 0);
-        return lp;
-    }
 
     LinearLayout.LayoutParams buttonParams(int left, int right) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1f);
@@ -1669,6 +1436,22 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
      */
 
     /** 玩家管理页的「守护系统」入口。 */
+    /** 首页（服务器信息 / 负荷 / 部署引导 / 启停按钮），实现在 HomePage。 */
+    private HomePage homePage;
+
+    HomePage homePage() {
+        if (homePage == null) homePage = new HomePage(this);
+        return homePage;
+    }
+
+    private View buildHome() {
+        return homePage().buildHome();
+    }
+
+    private void refreshHomeDeployState() {
+        homePage().refreshHomeDeployState();
+    }
+
     /** 各类对话框（清除数据 / 协议 / 管理选项 / 权限 / AI 智能体 / 占位），实现在 Dialogs。 */
     private Dialogs dialogs;
 
@@ -2127,7 +1910,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return scroll;
     }
 
-    private void showManagePage() {
+    void showManagePage() {
         if (oreBack != null) oreBack.setVisibility(View.VISIBLE);
         if (oreTitle != null) oreTitle.setText(I18n.t("服务器管理"));
         for (View p : pages) if (p != null) p.setVisibility(View.GONE);
@@ -2151,7 +1934,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return I18n.t("请先完成运行环境和服务端部署");
     }
 
-    private void applyManageGating() {
+    void applyManageGating() {
         for (int i = 0; i < manageButtons.length; i++) {
             if (manageButtons[i] == null) continue;
             boolean a = manageAllowed(i);
@@ -2304,96 +2087,13 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         }
     }
 
-    private String baseGameVersion(String version) {
+    String baseGameVersion(String version) {
         if (version == null || version.isEmpty() || "--".equals(version)) return "--";
         String[] p = version.split("\\.");
         if (p.length == 4) return p[0] + "." + p[1] + "." + p[2];
         return version;
     }
 
-    private void refreshHomeDeployState() {
-        if (homeCol == null || homeDeployGuide == null) return;
-        io.execute(new Runnable() {
-            @Override
-            public void run() {
-                boolean rt = false, srv = false, ld = false;
-                DeployManager.Status serverStatus = null;
-                try {
-                    rt = DeployManager.detect(MainActivity.this, DeployManager.TYPE_RUNTIME).installed;
-                } catch (Throwable ignored) {
-                }
-                try {
-                    serverStatus = DeployManager.detect(MainActivity.this, DeployManager.TYPE_SERVER);
-                    srv = serverStatus.installed;
-                } catch (Throwable ignored) {
-                }
-                final boolean hasRuntime = rt;
-                final boolean hasServer = srv;
-                final DeployManager.Status st = serverStatus;
-                runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        canRuntime = hasRuntime;
-                        canServer = hasServer;
-                        gatingLoaded = true;
-                        applyManageGating();
-                        int count = homeCol.getChildCount();
-                        for (int i = 0; i < count; i++) {
-                            View v = homeCol.getChildAt(i);
-                            if (v == homeDeployGuide) {
-                                v.setVisibility(hasServer ? View.GONE : View.VISIBLE);
-                            } else {
-                                v.setVisibility(hasServer ? View.VISIBLE : View.GONE);
-                            }
-                        }
-                        if (hasServer) {
-                            if (st != null) {
-                                if (serverTypeValue != null) serverTypeValue.setText("Minecraft BDS");
-                                if (serverVersionValue != null) serverVersionValue.setText(st.version);
-                                if (gameVersionValue != null
-                                        && (!serverReady || liveGameVersion.isEmpty())) {
-                                    gameVersionValue.setText(baseGameVersion(st.version));
-                                }
-                            }
-                            return;
-                        }
-                        if (serverVersionValue != null) serverVersionValue.setText("--");
-                        if (gameVersionValue != null) gameVersionValue.setText("--");
-                        if (!ShizukuGate.isRunning()) {
-                            homeGuideText.setText(I18n.t("还没有检测到 Shizuku，无法检测本地部署。\n\n")
-                                    + I18n.t("启动 Shizuku 后，这里会显示运行环境和部署指引。"));
-                            homeGuideRuntimeBtn.setText(I18n.t("去部署运行环境"));
-                            homeGuideRuntimeBtn.setEnabled(true);
-                            homeGuideServerBtn.setEnabled(false);
-                            return;
-                        }
-                        if (hasRuntime) {
-                            homeGuideText.setText(I18n.t("运行环境已部署完成。\n\n")
-                                    + I18n.t("下一步：部署服务端（BDS）\n")
-                                    + I18n.t("部署完成后回到首页启动服务器。"));
-                            homeGuideRuntimeBtn.setText(I18n.t("运行环境已部署 ✓"));
-                            homeGuideRuntimeBtn.setEnabled(false);
-                            homeGuideRuntimeBtn.setAlpha(0.6f);
-                            homeGuideServerBtn.setText(I18n.t("去部署服务端"));
-                            homeGuideServerBtn.setEnabled(true);
-                            homeGuideServerBtn.setAlpha(1f);
-                        } else {
-                            homeGuideText.setText(I18n.t("还没有部署运行环境。\n\n")
-                                    + I18n.t("1. 先部署运行环境（Box64 + Ubuntu）\n")
-                                    + I18n.t("2. 再部署服务端（BDS）\n")
-                                    + I18n.t("3. 回到首页启动服务器\n\n")
-                                    + I18n.t("运行服务端需要 Shizuku；首次使用请看权限管理里的启动指引。"));
-                            homeGuideRuntimeBtn.setText(I18n.t("去部署运行环境"));
-                            homeGuideRuntimeBtn.setEnabled(true);
-                            homeGuideRuntimeBtn.setAlpha(1f);
-                            homeGuideServerBtn.setText(I18n.t("请先部署运行环境"));
-                            homeGuideServerBtn.setEnabled(false);
-                            homeGuideServerBtn.setAlpha(0.5f);
-                        }
-                    }
-                });
-            }
-        });
-    }
 
     void showPage(int index) {
         if (index < 0 || index >= pages.length) return;

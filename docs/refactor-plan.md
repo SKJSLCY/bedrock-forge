@@ -217,3 +217,22 @@ UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不�
 
 **脚本坑（第 6 条）**：搬迁后 `EditText` `DialogInterface` 这类「只在对话框里用到」的类型要补 import，
 否则报 `package DialogInterface does not exist`；把常用类型做成白名单，循环里先补 import 再补前缀。
+
+## 12. 第 10 轮：拆出首页
+
+搬进 `HomePage`（311 行）：`buildHome`（197）、`refreshHomeDeployState`（83）、`metricCell` +
+`metricParams` / `weightParams`。`MainActivity` 留 `buildHome()` / `refreshHomeDeployState()` 两个一行委托
++ 懒加载 `homePage()`；首页各 TextView / Button / 进度条字段改为同包可见（`StatusPoller` 也要写它们）。
+
+| 指标 | 第 9 轮后 | 第 10 轮后 |
+|---|---|---|
+| `MainActivity` | 2,339 行 | **2,062 行** |
+| `HomePage` | — | 311 行 |
+| 全项目 | 22,414 行 | 22,448 行 |
+
+真机验证：首页渲染正常（服务器信息 / 服务器类型 / 运行时长 / 设备 CPU / 启动按钮）；
+点启动 25 秒后显示「运行中 / 26秒」；停服后进程消失；崩溃日志为空。
+
+**这一轮的经验**：`metricCell` 是「顶端注入」的方法（插在类头），自动改写只处理了后搬进来的方法体，
+注入的方法体没走前缀流程 → 出现 `HomePage cannot be converted to Context`。注入式搬迁要单独对它跑一次
+`this → a` / `dp( → a.dp(` 的替换。
