@@ -122,3 +122,22 @@ UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不�
 `buildHome` 里的 `addPanel`），第一次编译只会报「符号找不到」；这类搬迁必须按
 「搬走定义 → 编译 → 按报错补齐跨类调用」的循环走，不能指望一次成型。另外 `static` 方法要写
 `MainActivity.xxx`，不能写成 `a.xxx`。
+
+## 7. 第 5 轮：拆出设置里的四个二级页
+
+搬进 `SettingsPages`（505 行）：`buildAboutPage`（176）、`buildThemePage`（119）、`showThemeDialog`（104）、
+`buildLanguagePage`、`buildScreenOnPage`、`addLink`。做法与第 4 轮一致（只搬不改），
+`MainActivity` 留 5 个一行委托 + 懒加载 `settingsPages()`。
+
+| 指标 | 第 4 轮后 | 第 5 轮后 |
+|---|---|---|
+| `MainActivity` | 3,635 行 | **3,190 行** |
+| `GuardPages` / `SettingsPages` | 495 / — | 495 / 505 |
+| 全项目 | 22,199 行 | 22,254 行 |
+
+真机走查：设置 → 主题 / 语言 / 屏幕常亮 / 关于 四个页面全部正常渲染，返回列表正常，崩溃日志为空。
+
+**搬迁脚本的经验（补充第 4 轮）**：自动「按报错补 `a.` 前缀」的循环有个坑 —— 它会把**方法声明**也加上前缀
+（`private View a.buildAboutPage()`），也会把 `Build.VERSION` 写成 `a.Build.VERSION`。所以循环之后必须再跑一遍
+「声明纠偏」：`private X a.name(` 改回 `private X name(`、`a.Build.` 改回 `Build.`、
+本类内的互调（`addLink` / `addAboutRow`）不要加前缀。

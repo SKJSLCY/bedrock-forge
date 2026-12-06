@@ -128,11 +128,11 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     /** 设置类子页的返回目标；null 表示回设置首页。 */
     private Runnable subPageBack;
     private static final int REQ_WALLPAPER = 993;
-    private String pendingStyle;
-    private String pendingMode;
-    private String pendingWallpaperUri;
-    private boolean wallpaperForApply;
-    private TextView themeWallpaperStatus;
+    String pendingStyle;
+    String pendingMode;
+    String pendingWallpaperUri;
+    boolean wallpaperForApply;
+    TextView themeWallpaperStatus;
     private TextView lampText;
     private TextView runStateValue;
     private TextView playersValue;
@@ -2036,110 +2036,6 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         }
     }
 
-    private void showThemeDialog() {
-        final Dialog d = new Dialog(this);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(dp(14), dp(14), dp(14), dp(14));
-        LinearLayout panel = MinecraftUi.panel(this, "主题");
-        wrap.addView(panel, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        final String oldStyle = ThemeManager.style(this);
-        final String oldMode = ThemeManager.mode(this);
-        final String[] sel = {oldStyle, oldMode};
-
-        TextView styleLabel = MinecraftUi.text(this, "风格", 9, MinecraftUi.PANEL_MUTED, true);
-        styleLabel.setPadding(0, dp(2), 0, dp(4));
-        panel.addView(styleLabel);
-        Button classic = new MinecraftUi.McButton(this, "经典风格");
-        panel.addView(classic, dialogBtnLp(0));
-        Button minimal = new MinecraftUi.McButton(this, "简约风格");
-        panel.addView(minimal, dialogBtnLp(6));
-        Button ore = new MinecraftUi.McButton(this, "苔石风格");
-        panel.addView(ore, dialogBtnLp(6));
-        Button liquid = new MinecraftUi.McButton(this, "液态玻璃");
-        panel.addView(liquid, dialogBtnLp(6));
-
-        TextView modeLabel = MinecraftUi.text(this, "简约风格明暗", 9,
-                MinecraftUi.PANEL_MUTED, true);
-        modeLabel.setPadding(0, dp(12), 0, dp(4));
-        panel.addView(modeLabel);
-        Button light = new MinecraftUi.McButton(this, "浅色模式");
-        panel.addView(light, dialogBtnLp(0));
-        Button dark = new MinecraftUi.McButton(this, "深色模式");
-        panel.addView(dark, dialogBtnLp(6));
-
-        final TextView summary = MinecraftUi.text(this, "", 8.5f,
-                MinecraftUi.PANEL_MUTED, false);
-        summary.setPadding(0, dp(10), 0, 0);
-        panel.addView(summary);
-
-        final Runnable refresh = () -> {
-            // 三态：未选中 = 浅灰；选中 = 绿色 + 白色下划线；按下 = 凹陷
-            classic.setText(I18n.t("经典风格"));
-            minimal.setText(I18n.t("简约风格"));
-            ore.setText(I18n.t("苔石风格"));
-            liquid.setText(I18n.t("玻璃风格"));
-            light.setText(I18n.t("浅色模式"));
-            dark.setText(I18n.t("深色模式"));
-            classic.setSelected(ThemeManager.CLASSIC.equals(sel[0]));
-            minimal.setSelected(ThemeManager.MINIMAL.equals(sel[0]));
-            ore.setSelected(ThemeManager.ORE.equals(sel[0]));
-            liquid.setSelected(ThemeManager.LIQUID.equals(sel[0]));
-            light.setSelected(ThemeManager.MODE_LIGHT.equals(sel[1]));
-            dark.setSelected(ThemeManager.MODE_DARK.equals(sel[1]));
-            boolean minimalSel = ThemeManager.MINIMAL.equals(sel[0]);
-            boolean lightDarkApplies = minimalSel;
-            light.setEnabled(lightDarkApplies);
-            dark.setEnabled(lightDarkApplies);
-            light.setAlpha(lightDarkApplies ? 1f : 0.5f);
-            dark.setAlpha(lightDarkApplies ? 1f : 0.5f);
-            String modeText = ThemeManager.MODE_DARK.equals(sel[1]) ? I18n.t("深色模式") : I18n.t("浅色模式");
-            if (ThemeManager.LIQUID.equals(sel[0])) {
-                summary.setText(I18n.t("重启后使用：玻璃风格 · 需先导入壁纸"));
-            } else if (ThemeManager.ORE.equals(sel[0])) {
-                summary.setText(I18n.t("重启后使用：苔石风格 · 标准外观（不支持明暗模式）"));
-            } else if (minimalSel) {
-                summary.setText(I18n.t("重启后使用：简约风格 · ") + modeText);
-            } else {
-                summary.setText(I18n.t("重启后使用：经典风格"));
-            }
-        };
-        refresh.run();
-
-        classic.setOnClickListener(v -> { sel[0] = ThemeManager.CLASSIC; refresh.run(); });
-        minimal.setOnClickListener(v -> { sel[0] = ThemeManager.MINIMAL; refresh.run(); });
-        ore.setOnClickListener(v -> { sel[0] = ThemeManager.ORE; refresh.run(); });
-        liquid.setOnClickListener(v -> { sel[0] = ThemeManager.LIQUID; refresh.run(); });
-        light.setOnClickListener(v -> { sel[1] = ThemeManager.MODE_LIGHT; refresh.run(); });
-        dark.setOnClickListener(v -> { sel[1] = ThemeManager.MODE_DARK; refresh.run(); });
-
-        Button apply = new MinecraftUi.McButton(this, "应用主题");
-        panel.addView(apply, dialogBtnLp(12));
-        apply.setOnClickListener(v -> {
-            if (sel[0].equals(oldStyle) && sel[1].equals(oldMode)) {
-                toast(I18n.t("当前已是该主题"));
-                return;
-            }
-            d.dismiss();
-            showRestartPrompt(sel[0], sel[1]);
-        });
-
-        Button close = new MinecraftUi.McButton(this, "关闭");
-        wrap.addView(close, dialogBtnLp(8));
-        close.setOnClickListener(v -> d.dismiss());
-
-        d.setContentView(wrap);
-        d.show();
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.9f),
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-    }
 
     private void confirmWallpaperSwitch() {
         final Dialog d = new Dialog(this);
@@ -2202,7 +2098,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         finishAffinity();
     }
 
-    private void pickWallpaper() {
+    void pickWallpaper() {
         try {
             android.content.Intent i = new android.content.Intent(
                     android.content.Intent.ACTION_OPEN_DOCUMENT);
@@ -2221,11 +2117,11 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return lp;
     }
 
-    private void showRestartPrompt(final String style, final String mode) {
+    void showRestartPrompt(final String style, final String mode) {
         showRestartPrompt(style, mode, null);
     }
 
-    private void showRestartPrompt(final String style, final String mode, final Runnable onCancel) {
+    void showRestartPrompt(final String style, final String mode, final Runnable onCancel) {
         final Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout wrap = new LinearLayout(this);
@@ -2367,37 +2263,8 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return sv;
     }
 
-    private View buildLanguagePage() {
-        ScrollView sv = new ScrollView(this);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(2), 0, dp(2), 0);
-        LinearLayout panel = MinecraftUi.panel(this, null);
-        col.addView(panel);
-        panel.addView(MinecraftUi.text(this,
-                I18n.t("选择界面语言，切换后立即生效。"), 9,
-                MinecraftUi.PANEL_MUTED, false));
 
-        final String cur = I18n.lang(this);
-        // 保持原有纵向布局，只把“当前语言”换成苔石选中态（绿色 + 下划线）
-        for (String[] l : I18n.LANGUAGES) {
-            boolean active = l[0].equals(cur);
-            Button b = new MinecraftUi.McButton(this, l[1]);
-            b.setText(l[1]);          // 语言名按本语言书写，不参与翻译
-            b.setSelected(active);
-            panel.addView(b, dialogBtnLp(6));
-            b.setOnClickListener(v -> {
-                if (!l[0].equals(I18n.lang(this))) confirmLanguage(l[0], l[1]);
-            });
-        }
-        panel.addView(MinecraftUi.text(this,
-                I18n.t("界面语言只影响应用内文字，服务端日志与控制台输出保持原样。"),
-                8.5f, MinecraftUi.PANEL_MUTED, false));
-        sv.addView(col);
-        return sv;
-    }
-
-    private void confirmLanguage(final String code, final String name) {
+    void confirmLanguage(final String code, final String name) {
         final Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout wrap = new LinearLayout(this);
@@ -2437,304 +2304,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         }
     }
 
-    private View buildThemePage() {
-        ScrollView sv = new ScrollView(this);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(2), 0, dp(2), 0);
-        LinearLayout panel = MinecraftUi.panel(this, null);
-        col.addView(panel);
 
-        final String oldStyle = ThemeManager.style(this);
-        final String oldMode = ThemeManager.mode(this);
-        final String[] sel = {oldStyle, oldMode};
 
-        panel.addView(MinecraftUi.text(this, I18n.t("风格"), 9, MinecraftUi.PANEL_MUTED, true));
-        final Button classic = new MinecraftUi.McButton(this, "经典风格");
-        panel.addView(classic, dialogBtnLp(0));
-        final Button minimal = new MinecraftUi.McButton(this, "简约风格");
-        panel.addView(minimal, dialogBtnLp(6));
-        final Button ore = new MinecraftUi.McButton(this, "苔石风格");
-        panel.addView(ore, dialogBtnLp(6));
-        final Button liquid = new MinecraftUi.McButton(this, "液态玻璃");
-        panel.addView(liquid, dialogBtnLp(6));
-
-        final TextView modeLabel = MinecraftUi.text(this, "简约风格明暗", 9,
-                MinecraftUi.PANEL_MUTED, true);
-        panel.addView(modeLabel);
-        final Button light = new MinecraftUi.McButton(this, "浅色模式");
-        panel.addView(light, dialogBtnLp(0));
-        final Button dark = new MinecraftUi.McButton(this, "深色模式");
-        panel.addView(dark, dialogBtnLp(6));
-
-        final LinearLayout wallBox = new LinearLayout(this);
-        wallBox.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        wlp.topMargin = dp(12);
-        panel.addView(wallBox, wlp);
-        wallBox.addView(MinecraftUi.text(this, I18n.t("液态玻璃壁纸"), 9,
-                MinecraftUi.PANEL_MUTED, true));
-        final TextView wallStatus = MinecraftUi.text(this, "", 8.5f,
-                MinecraftUi.PANEL_TEXT, false);
-        wallStatus.setPadding(0, dp(4), 0, dp(6));
-        wallBox.addView(wallStatus);
-        Button changeWall = new MinecraftUi.McButton(this, "导入 / 更换壁纸");
-        wallBox.addView(changeWall, dialogBtnLp(0));
-        changeWall.setOnClickListener(v -> {
-            wallpaperForApply = false;
-            pendingStyle = sel[0];
-            pendingMode = sel[1];
-            pickWallpaper();
-        });
-        themeWallpaperStatus = wallStatus;
-
-        final Runnable refreshWall = () -> {
-            boolean liq = ThemeManager.LIQUID.equals(sel[0]);
-            wallBox.setVisibility(liq ? View.VISIBLE : View.GONE);
-            int mv = ThemeManager.MINIMAL.equals(sel[0]) ? View.VISIBLE : View.GONE;
-            modeLabel.setVisibility(mv);
-            light.setVisibility(mv);
-            dark.setVisibility(mv);
-            wallStatus.setText(pendingWallpaperUri != null
-                    ? I18n.t("待应用：已选择新壁纸（点击应用主题后重启生效）")
-                    : (LiquidWallpaper.has(MainActivity.this)
-                    ? I18n.t("当前壁纸已导入") : I18n.t("未导入壁纸，应用液态玻璃前必须导入")));
-        };
-
-        final Runnable refresh = () -> {
-            // 三态：未选中 = 浅灰；选中 = 绿色 + 白色下划线；按下 = 凹陷
-            classic.setText(I18n.t("经典风格"));
-            minimal.setText(I18n.t("简约风格"));
-            ore.setText(I18n.t("苔石风格"));
-            liquid.setText(I18n.t("玻璃风格"));
-            light.setText(I18n.t("浅色模式"));
-            dark.setText(I18n.t("深色模式"));
-            classic.setSelected(ThemeManager.CLASSIC.equals(sel[0]));
-            minimal.setSelected(ThemeManager.MINIMAL.equals(sel[0]));
-            ore.setSelected(ThemeManager.ORE.equals(sel[0]));
-            liquid.setSelected(ThemeManager.LIQUID.equals(sel[0]));
-            light.setSelected(ThemeManager.MODE_LIGHT.equals(sel[1]));
-            dark.setSelected(ThemeManager.MODE_DARK.equals(sel[1]));
-            refreshWall.run();
-        };
-        refresh.run();
-        classic.setOnClickListener(v -> { sel[0] = ThemeManager.CLASSIC; refresh.run(); });
-        minimal.setOnClickListener(v -> { sel[0] = ThemeManager.MINIMAL; refresh.run(); });
-        ore.setOnClickListener(v -> { sel[0] = ThemeManager.ORE; refresh.run(); });
-        liquid.setOnClickListener(v -> { sel[0] = ThemeManager.LIQUID; refresh.run(); });
-        light.setOnClickListener(v -> { sel[1] = ThemeManager.MODE_LIGHT; refresh.run(); });
-        dark.setOnClickListener(v -> { sel[1] = ThemeManager.MODE_DARK; refresh.run(); });
-
-        Button apply = new MinecraftUi.McButton(this, "应用主题");
-        panel.addView(apply, dialogBtnLp(12));
-        apply.setOnClickListener(v -> {
-            boolean same = sel[0].equals(oldStyle) && sel[1].equals(oldMode)
-                    && pendingWallpaperUri == null;
-            if (same) {
-                toast(I18n.t("当前已是该主题"));
-                return;
-            }
-            if (ThemeManager.LIQUID.equals(sel[0])
-                    && pendingWallpaperUri == null
-                    && !LiquidWallpaper.has(MainActivity.this)) {
-                wallpaperForApply = true;
-                pendingStyle = sel[0];
-                pendingMode = sel[1];
-                pickWallpaper();
-                return;
-            }
-            if (!ThemeManager.LIQUID.equals(sel[0])) pendingWallpaperUri = null;
-            showRestartPrompt(sel[0], sel[1], () -> {
-                sel[0] = oldStyle;
-                sel[1] = oldMode;
-                pendingWallpaperUri = null;
-                refresh.run();
-            });
-        });
-
-        sv.addView(col);
-        return sv;
-    }
-
-    private View buildAboutPage() {
-        ScrollView sv = new ScrollView(this);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(2), 0, dp(2), 0);
-
-        LinearLayout head = MinecraftUi.panel(this, null);
-        head.addView(MinecraftUi.text(this, I18n.t("基岩工坊"), 24, MinecraftUi.PANEL_TEXT, true));
-        head.addView(MinecraftUi.text(this, "BEDROCK FORGE", 9,
-                MinecraftUi.PANEL_MUTED, true));
-        String ver = "0.1";
-        String code = "1";
-        String updated = "--";
-        try {
-            android.content.pm.PackageInfo pi = getPackageManager()
-                    .getPackageInfo(getPackageName(), 0);
-            ver = pi.versionName == null ? "0.1" : pi.versionName;
-            code = String.valueOf(pi.versionCode);
-            updated = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",
-                    java.util.Locale.CHINA).format(new java.util.Date(pi.lastUpdateTime));
-        } catch (Throwable ignored) {
-        }
-        final String fVer = ver;
-        final String fCode = code;
-        head.addView(MinecraftUi.text(this,
-                I18n.t("手机上的 Minecraft 基岩版服务端管理工具。\n")
-                        + I18n.t("支持运行环境、服务端、世界与玩家数据、备份、addons 与 AI 助手。\n")
-                        + I18n.t("软件完全免费。"), 9, MinecraftUi.PANEL_TEXT, false));
-        col.addView(head);
-
-        LinearLayout version = MinecraftUi.panel(this, "版本信息");
-        addAboutRow(version, I18n.t("应用版本"), ver + I18n.t("（") + code + I18n.t("）"));
-        addAboutRow(version, I18n.t("安装/更新时间"), updated);
-        addAboutRow(version, I18n.t("包名"), getPackageName());
-        col.addView(version);
-
-        LinearLayout links = MinecraftUi.panel(this, "快捷入口");
-        Button ua = new MinecraftUi.McButton(this, "用户协议");
-        links.addView(ua, dialogBtnLp(0));
-        ua.setOnClickListener(v -> AgreementDialog.show(this, false, null));
-        Button license = new MinecraftUi.McButton(this, "开源许可证");
-        links.addView(license, dialogBtnLp(6));
-        license.setOnClickListener(v -> AboutDialog.showLicense(this));
-        addLink(links, I18n.t("项目仓库"), "https://github.com/SKJSLCY/bedrock-forge");
-        addLink(links, I18n.t("反馈问题"), "https://github.com/SKJSLCY/bedrock-forge/issues");
-        addLink(links, I18n.t("QQ 交流群"), "https://qun.qq.com/universal-share/share?ac=1&authKey=aXbbDrFrIwkpxJWFhcclaTZyZFjQDRq%2FQDR0P3gUHSRNAbsG3aD9lb1CbRCc9yGq&busi_data=eyJncm91cENvZGUiOiIxMTI4OTM1NzE5IiwidG9rZW4iOiIveC9SQ3dvNXV1ZUFMNE5wbVFDYnJYSTkxenNoWjk0cy9VNGtxRUdhb3pFU2VZUEptRzJYWHZ3UGZPbGR1TWUvIiwidWluIjoiMTc5NDE5NjkxMCJ9&data=yGAGNaWN2jy6ZnJloDPda8gfQmSA1EsYMxjwmfDp3-KHEv5LlI0GSpgBilPvAARl0bzOz30CQcG-4XWs6yapRw&svctype=4&tempid=h5_group_info");
-        addLink(links, I18n.t("赞助作者"), "https://afdian.com/a/SKJSLCY");
-        col.addView(links);
-
-        final LinearLayout env = MinecraftUi.panel(this, "环境信息");
-        String shz;
-        try {
-            shz = !ShizukuGate.isRunning() ? I18n.t("未运行")
-                    : (ShizukuGate.isAuthorized() ? I18n.t("已授权") : I18n.t("待授权"));
-        } catch (Throwable t2) {
-            shz = I18n.t("未知");
-        }
-        final String fShz = shz;
-        addAboutRow(env, "Android", Build.VERSION.RELEASE + I18n.t("（API ")
-                + Build.VERSION.SDK_INT + I18n.t("）"));
-        addAboutRow(env, I18n.t("设备"), (Build.MANUFACTURER + " " + Build.MODEL).trim());
-        addAboutRow(env, "Shizuku", shz);
-        addAboutRow(env, I18n.t("界面语言"), I18n.label());
-        final TextView boxV = addAboutRow(env, "Box64", I18n.t("读取中…"));
-        final TextView ubV = addAboutRow(env, "Ubuntu", I18n.t("读取中…"));
-        final TextView bdsV = addAboutRow(env, I18n.t("服务端"), I18n.t("读取中…"));
-        final TextView worldV = addAboutRow(env, I18n.t("世界"), I18n.t("读取中…"));
-        Button copy = new MinecraftUi.McButton(this, "复制诊断信息");
-        env.addView(copy, dialogBtnLp(8));
-        copy.setOnClickListener(v -> {
-            String text = I18n.t("基岩工坊 ") + fVer + I18n.t("（") + fCode + "）\n"
-                    + I18n.t("包名：") + getPackageName() + "\n"
-                    + I18n.t("Android：") + Build.VERSION.RELEASE + I18n.t("（API ")
-                    + Build.VERSION.SDK_INT + I18n.t("）") + "\n"
-                    + I18n.t("设备：") + (Build.MANUFACTURER + " " + Build.MODEL).trim() + "\n"
-                    + "Shizuku：" + fShz + "\n"
-                    + "Box64：" + boxV.getText() + "\n"
-                    + "Ubuntu：" + ubV.getText() + "\n"
-                    + I18n.t("服务端：") + bdsV.getText() + "\n"
-                    + I18n.t("世界：") + worldV.getText();
-            android.content.ClipboardManager cm = (android.content.ClipboardManager)
-                    getSystemService(CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(android.content.ClipData.newPlainText(I18n.t("诊断信息"), text));
-                toast(I18n.t("诊断信息已复制"));
-            }
-        });
-        col.addView(env);
-
-        new Thread(() -> {
-            String box = I18n.t("未部署"), ubuntu = I18n.t("未部署"), bds = I18n.t("未部署"), world = I18n.t("未知");
-            try {
-                DeployManager.Status rt = DeployManager.detect(this, DeployManager.TYPE_RUNTIME);
-                if (rt.installed) {
-                    box = rt.box64 ? (rt.box64Version == null || rt.box64Version.isEmpty()
-                            ? I18n.t("已编译") : rt.box64Version) : I18n.t("未编译");
-                    ubuntu = rt.version == null || rt.version.isEmpty() ? I18n.t("未知") : rt.version;
-                }
-            } catch (Throwable ignored) {
-            }
-            try {
-                DeployManager.Status srv = DeployManager.detect(this, DeployManager.TYPE_SERVER);
-                if (srv.installed) bds = srv.version == null || srv.version.isEmpty() ? I18n.t("未知") : srv.version;
-            } catch (Throwable ignored) {
-            }
-            try {
-                String props = ShizukuShell.read(DeployManager.SERVER_DIR + "/server.properties");
-                for (String line : props.split("\n")) {
-                    if (line.startsWith("level-name=")) {
-                        String w = line.substring("level-name=".length()).trim();
-                        if (!w.isEmpty()) world = w;
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-            final String fb = box, fu = ubuntu, fs = bds, fw = world;
-            runOnUiThread(() -> {
-                boxV.setText(fb);
-                ubV.setText(fu);
-                bdsV.setText(fs);
-                worldV.setText(fw);
-            });
-        }, "about-env").start();
-
-        LinearLayout help = MinecraftUi.panel(this, "帮助");
-        Button faq = new MinecraftUi.McButton(this, "常见问题");
-        help.addView(faq, dialogBtnLp(0));
-        faq.setOnClickListener(v -> AboutDialog.showFaq(this));
-        Button changelog = new MinecraftUi.McButton(this, "更新日志");
-        help.addView(changelog, dialogBtnLp(6));
-        changelog.setOnClickListener(v -> AboutDialog.showChangelog(this));
-        col.addView(help);
-
-        LinearLayout compat = MinecraftUi.panel(this, "兼容性说明");
-        compat.addView(MinecraftUi.text(this,
-                I18n.t("· Android 8.0（API 26）及以上\n")
-                        + I18n.t("· arm64 设备（不支持 32 位 / x86 模拟器）\n")
-                        + I18n.t("· 需要 Shizuku（shell 权限）\n")
-                        + I18n.t("· 至少 4 GB 可用存储，建议 6 GB 以上内存\n")
-                        + I18n.t("· 玩家数据编辑依赖 LevelDB 格式\n")
-                        + I18n.t("· 不提供公网中继、账号系统或服务器托管\n")
-                        + I18n.t("· 修改数据、回滚备份前必须停止服务端"),
-                8.5f, MinecraftUi.PANEL_MUTED, false));
-        col.addView(compat);
-
-        LinearLayout credits = MinecraftUi.panel(this, "贡献者名单");
-        credits.addView(MinecraftUi.text(this,
-                I18n.t("开发者：SKJSLCY\n")
-                        + I18n.t("制作方式：由 AI 制作\n")
-                        + I18n.t("数据与接口：MCAPKS、Mojang 官方 BDS 下载\n")
-                        + I18n.t("开源组件：Box64、proot、Ubuntu Base、Shizuku、AOSP\n")
-                        + I18n.t("界面素材：自制像素纹理与图标\n")
-                        + I18n.t("测试与反馈：SKJSLCY"),
-                8.5f, MinecraftUi.PANEL_MUTED, false));
-        col.addView(credits);
-
-        LinearLayout thanks = MinecraftUi.panel(this, "致谢");
-        thanks.addView(MinecraftUi.text(this,
-                I18n.t("感谢 Box64、proot、Ubuntu Base、Termux、Shizuku、AOSP，\n")
-                        + I18n.t("MCAPKS 提供历史版本列表接口，\n")
-                        + I18n.t("清华大学 TUNA 镜像提供 rootfs 下载，\n")
-                        + I18n.t("以及所有提交反馈与测试的用户。"),
-                8.5f, MinecraftUi.PANEL_MUTED, false));
-        col.addView(thanks);
-
-        LinearLayout notice = MinecraftUi.panel(this, "非官方声明");
-        notice.addView(MinecraftUi.text(this,
-                I18n.t("本软件由 AI 制作。\n")
-                        + I18n.t("本软件为非官方工具，与 Mojang Studios、Microsoft 及其关联公司无隶属、授权或合作关系。\n")
-                        + I18n.t("Minecraft、Minecraft Bedrock Edition 及相关商标归其权利人所有。"),
-                8.5f, MinecraftUi.PANEL_MUTED, false));
-        col.addView(notice);
-
-        sv.addView(col);
-        return sv;
-    }
-
-    private TextView addAboutRow(LinearLayout panel, String label, String value) {
+    TextView addAboutRow(LinearLayout panel, String label, String value) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setBackground(MinecraftUi.slotDrawable(this));
@@ -2752,53 +2324,8 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         return v;
     }
 
-    private void addLink(LinearLayout panel, String label, final String url) {
-        Button b = new MinecraftUi.McButton(this, label);
-        panel.addView(b, dialogBtnLp(5));
-        b.setOnClickListener(v -> {
-            try {
-                startActivity(new android.content.Intent(
-                        android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)));
-            } catch (Throwable t) {
-                toast(I18n.t("无法打开链接"));
-            }
-        });
-    }
 
     /** 设置 → 屏幕常亮：二级页面，直接点选三种策略。 */
-    private View buildScreenOnPage() {
-        ScrollView sv = new ScrollView(this);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(2), 0, dp(2), 0);
-        LinearLayout panel = MinecraftUi.panel(this, null);
-        col.addView(panel);
-        panel.addView(MinecraftUi.text(this,
-                I18n.t("保持屏幕不熄灭，避免部署或开服时锁屏中断。"), 9,
-                MinecraftUi.PANEL_MUTED, false));
-        panel.addView(MinecraftUi.text(this, I18n.t("风险提示"), 10,
-                MinecraftUi.RED, true));
-        LinearLayout warn = MinecraftUi.slot(this);
-        warn.addView(MinecraftUi.text(this,
-                I18n.t("· OLED 屏幕长时间停留在一个画面中屏幕可能会出现烧屏现象。\n")
-                        + I18n.t("· 屏幕长时间开启可能会对屏幕造成不可逆的损伤和老化。"),
-                8.5f, MinecraftUi.PANEL_TEXT, false));
-        panel.addView(warn, dialogBtnLp(4));
-        final int cur = ScreenOnManager.mode(this);
-        int[] modes = {ScreenOnManager.OFF, ScreenOnManager.WHILE_SERVER, ScreenOnManager.ALWAYS};
-        for (int m : modes) {
-            Button b = new MinecraftUi.McButton(this, ScreenOnManager.label(m));
-            b.setSelected(m == cur);
-            panel.addView(b, dialogBtnLp(6));
-            b.setOnClickListener(v -> {
-                ScreenOnManager.setMode(MainActivity.this, m);
-                ScreenOnManager.apply(MainActivity.this);
-                showSettingsSubPage(I18n.t("屏幕常亮"), buildScreenOnPage());
-            });
-        }
-        sv.addView(col);
-        return sv;
-    }
 
     // ---------------------------------------------------------------- 白名单（按玩家名）
 
@@ -2820,6 +2347,34 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
      */
 
     /** 玩家管理页的「守护系统」入口。 */
+    /** 设置里关于 / 屏幕常亮 / 语言 / 主题四个二级页（搬到了 SettingsPages）。 */
+    private SettingsPages settingsPages;
+
+    private SettingsPages settingsPages() {
+        if (settingsPages == null) settingsPages = new SettingsPages(this);
+        return settingsPages;
+    }
+
+    private View buildAboutPage() {
+        return settingsPages().buildAboutPage();
+    }
+
+    View buildScreenOnPage() {
+        return settingsPages().buildScreenOnPage();
+    }
+
+    private View buildLanguagePage() {
+        return settingsPages().buildLanguagePage();
+    }
+
+    private View buildThemePage() {
+        return settingsPages().buildThemePage();
+    }
+
+    private void showThemeDialog() {
+        settingsPages().showThemeDialog();
+    }
+
     /** 守护系统 / 拦截记录两个二级页的构建（搬到了 GuardPages）。 */
     private GuardPages guardPages;
 
