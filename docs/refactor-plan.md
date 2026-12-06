@@ -141,3 +141,21 @@ UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不�
 （`private View a.buildAboutPage()`），也会把 `Build.VERSION` 写成 `a.Build.VERSION`。所以循环之后必须再跑一遍
 「声明纠偏」：`private X a.name(` 改回 `private X name(`、`a.Build.` 改回 `Build.`、
 本类内的互调（`addLink` / `addAboutRow`）不要加前缀。
+
+## 8. 第 6 轮：拆出应用外壳（顶栏 + 底部热栏）
+
+搬进 `ShellUi`（225 行）：`buildHeader()`（175，含三种主题分支）与 `buildHotbar()`（49）。
+`MainActivity` 留两个一行委托 + 懒加载 `shellUi()`；顶栏字段（`lampText` `lampDot` `oreBack`
+`oreTitle` 等）与热栏数组（`navSlots` `navIcons` `navLabels`）改为同包可见。
+
+| 指标 | 第 5 轮后 | 第 6 轮后 |
+|---|---|---|
+| `MainActivity` | 3,212 行 | **3,021 行** |
+| `ShellUi` / `GuardPages` / `SettingsPages` | — / 495 / 471 | 225 / 495 / 471 |
+| 全项目 | 22,247 行 | 22,281 行 |
+
+真机走查：四个页签切换正常、顶栏状态灯正常、服务器管理页「← 返回」回首页正常，崩溃日志为空。
+
+**搬迁脚本的坑（第 3 条）**：这次是把「创建 View 的方法」搬走，它们会**给 Activity 的字段赋值**
+（`lampText = ...`、`navSlots[i] = ...`）。自动改写要把这些字段名也补 `a.` 前缀，
+否则编译只会报「cannot find symbol」，而不会提示你「这些是 Activity 的字段」。

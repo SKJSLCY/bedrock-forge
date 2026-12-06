@@ -68,13 +68,13 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     private boolean agreementFlowStarted;
     private long splashStart;
     private final View[] pages = new View[4];
-    private final LinearLayout[] navSlots = new LinearLayout[4];
-    private final MinecraftUi.PixelIconView[] navIcons = new MinecraftUi.PixelIconView[4];
-    private final TextView[] navLabels = new TextView[4];
+    final LinearLayout[] navSlots = new LinearLayout[4];
+    final MinecraftUi.PixelIconView[] navIcons = new MinecraftUi.PixelIconView[4];
+    final TextView[] navLabels = new TextView[4];
 
-    private View managePage;
+    View managePage;
     private FrameLayout manageHost;
-    private View settingsPage;
+    View settingsPage;
     private FrameLayout settingsHost;
     private TextView settingsTitle;
     private LinearLayout homeCol;
@@ -84,7 +84,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     private Button homeGuideServerBtn;
     private int lastDeployVersion = 0;    private View manageList;
     private TextView manageTitle;
-    private boolean manageSectionOpen = false;
+    boolean manageSectionOpen = false;
     private final Button[] manageButtons = new Button[9];
     private volatile boolean canRuntime = false;
     private volatile boolean canServer = false;
@@ -105,9 +105,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
             "一键备份与恢复世界"
     };
 
-    private View lampDot;
-    private TextView oreTitle;
-    private TextView oreBack;
+    View lampDot;
+    TextView oreTitle;
+    TextView oreBack;
     /** 直接切到「玩家管理」分区（守护系统返回用，绕过准入判定）。 */
     private void backToPlayerSection() {
         subPageBack = null;
@@ -126,14 +126,14 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     }
 
     /** 设置类子页的返回目标；null 表示回设置首页。 */
-    private Runnable subPageBack;
+    Runnable subPageBack;
     private static final int REQ_WALLPAPER = 993;
     String pendingStyle;
     String pendingMode;
     String pendingWallpaperUri;
     boolean wallpaperForApply;
     TextView themeWallpaperStatus;
-    private TextView lampText;
+    TextView lampText;
     private TextView runStateValue;
     private TextView playersValue;
     private TextView serverTypeValue;
@@ -160,7 +160,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
 
     private TextView consoleText;
     private EditText consoleInput;
-    private ScrollView consoleScroll;
+    ScrollView consoleScroll;
     private int lastLogCount = -1;
     /** 控制台用户滚动位置，用于 setText 后恢复（setText 会把 scrollY 归零）。 */
     private int consoleUserScrollY = 0;
@@ -177,7 +177,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     private TextView settingsEnv;
     private TextView settingsIp;
 
-    private int currentPage = 0;
+    int currentPage = 0;
     private int port = 19134;
     private String worldName = "Nether62";
     private volatile boolean onlineMode = true;
@@ -974,181 +974,6 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         col.addView(panel, lp);
     }
 
-    private View buildHeader() {
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.BOTTOM);
-
-        if (MinecraftUi.LIQUID) {
-            LinearLayout wrap = new LinearLayout(this);
-            wrap.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(22), dp(14), dp(22), dp(14));
-            android.graphics.drawable.GradientDrawable g =
-                    new android.graphics.drawable.GradientDrawable(
-                            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                            new int[]{0x33FFFFFF, 0x14FFFFFF});
-            g.setCornerRadius(dp(28));
-            g.setStroke(dp(1), 0x66FFFFFF);
-            row.setBackground(g);
-            TextView brand = new TextView(this);
-            brand.setText(I18n.t("基岩工坊"));
-            brand.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 24);
-            brand.setTextColor(0xFFFFFFFF);
-            brand.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-            row.addView(brand, new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView status = new TextView(this);
-            status.setText(I18n.t("● 已停止"));
-            status.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
-            status.setTextColor(0xFFFFB4AA);
-            row.addView(status);
-            wrap.addView(row, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            return wrap;
-        }
-
-        if (MinecraftUi.ORE) {
-            LinearLayout oreBar = new LinearLayout(this);
-            oreBar.setOrientation(LinearLayout.VERTICAL);
-            android.widget.FrameLayout row = new android.widget.FrameLayout(this);
-            android.graphics.drawable.GradientDrawable bodyBg =
-                    new android.graphics.drawable.GradientDrawable(
-                            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                            new int[]{0xFFF2F2F2, 0xFFE5E5E5});
-            row.setBackground(bodyBg);
-            row.setPadding(dp(20), dp(2), dp(20), dp(2));
-
-            TextView brand = new TextView(this);
-            brand.setText(I18n.t("基岩工坊"));
-            brand.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
-            brand.setTextColor(0xFF1B1B1B);
-            brand.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-            android.widget.FrameLayout.LayoutParams brandLp =
-                    new android.widget.FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            brandLp.gravity = Gravity.CENTER;
-            row.addView(brand, brandLp);
-
-            TextView back = new TextView(this);
-            back.setText("‹");
-            back.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22);
-            back.setTextColor(0xFF1B1B1B);
-            back.setGravity(Gravity.CENTER);
-            back.setPadding(dp(8), 0, dp(14), 0);
-            android.widget.FrameLayout.LayoutParams backLp =
-                    new android.widget.FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
-            backLp.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-            row.addView(back, backLp);
-            back.setVisibility(View.GONE);
-            back.setOnClickListener(v -> {
-                if (subPageBack != null) {
-                    Runnable r = subPageBack;
-                    subPageBack = null;
-                    r.run();
-                    return;
-                }
-                if (settingsPage != null && settingsPage.getVisibility() == View.VISIBLE) {
-                    showPage(3);
-                } else if (managePage != null && managePage.getVisibility() == View.VISIBLE) {
-                    if (manageSectionOpen) showManageList(); else showPage(0);
-                }
-            });
-            oreBack = back;
-
-            oreBar.addView(row, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(36)));
-            View lipTop = new View(this);
-            lipTop.setBackgroundColor(0xFFDEDEDE);
-            oreBar.addView(lipTop, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
-            View lip = new View(this);
-            lip.setBackgroundColor(0xFFC6C6C6);
-            oreBar.addView(lip, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
-            View lipBottom = new View(this);
-            lipBottom.setBackgroundColor(0xFF9E9E9E);
-            oreBar.addView(lipBottom, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
-            return oreBar;
-        }
-
-        LinearLayout left = new LinearLayout(this);
-        left.setOrientation(LinearLayout.VERTICAL);
-        header.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        if (MinecraftUi.MINIMAL) {
-            TextView title = new TextView(this);
-            title.setText(I18n.t("基岩工坊"));
-            title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 30);
-            title.setTextColor(MinecraftUi.PANEL_TEXT);
-            title.setTypeface(android.graphics.Typeface.create("serif",
-                    android.graphics.Typeface.BOLD));
-            title.setLetterSpacing(0.08f);
-            title.setIncludeFontPadding(false);
-            left.addView(title);
-            TextView mtag = MinecraftUi.text(this, "BEDROCK FORGE", 8,
-                    MinecraftUi.PANEL_MUTED, true);
-            mtag.setLetterSpacing(0.28f);
-            mtag.setPadding(0, dp(4), 0, 0);
-            left.addView(mtag);
-
-            LinearLayout mlamp = new LinearLayout(this);
-            mlamp.setOrientation(LinearLayout.HORIZONTAL);
-            mlamp.setGravity(Gravity.CENTER_VERTICAL);
-            mlamp.setPadding(dp(12), dp(7), dp(14), dp(7));
-            android.graphics.drawable.GradientDrawable g =
-                    new android.graphics.drawable.GradientDrawable();
-            g.setColor(MinecraftUi.PANEL);
-            g.setCornerRadius(dp(999));
-            g.setStroke(dp(1), MinecraftUi.BORDER);
-            mlamp.setBackground(g);
-            lampDot = new View(this);
-            lampDot.setBackgroundColor(MinecraftUi.RED);
-            LinearLayout.LayoutParams mdot = new LinearLayout.LayoutParams(dp(9), dp(9));
-            mdot.rightMargin = dp(7);
-            mlamp.addView(lampDot, mdot);
-            lampText = MinecraftUi.text(this, "已停止", 11, MinecraftUi.RED, true);
-            mlamp.addView(lampText);
-            header.addView(mlamp, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            return header;
-        }
-
-        PixelLogoView logo = new PixelLogoView(this);
-        logo.setPadding(0, 0, 0, dp(2));
-        left.addView(logo);
-
-        TextView tag = MinecraftUi.text(this, "BEDROCK FORGE", 8, 0xFFD8C7AE, true);
-        tag.setLetterSpacing(0.28f);
-        tag.setShadowLayer(dp(1.5f), dp(1.5f), 0, 0xFF1A1A1A);
-        tag.setPadding(0, dp(4), 0, 0);
-        left.addView(tag);
-
-        LinearLayout lamp = new LinearLayout(this);
-        lamp.setOrientation(LinearLayout.HORIZONTAL);
-        lamp.setGravity(Gravity.CENTER_VERTICAL);
-        lamp.setPadding(dp(9), dp(6), dp(10), dp(6));
-        lamp.setBackground(new MinecraftUi.BevelDrawable(0xFF2A1D13, 0xFF120D08,
-                0xFF4C3827, 0xFF0B0805, dp(2), dp(2)));
-
-        lampDot = new View(this);
-        lampDot.setBackgroundColor(MinecraftUi.RED);
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(9), dp(9));
-        dotLp.rightMargin = dp(6);
-        lamp.addView(lampDot, dotLp);
-
-        lampText = MinecraftUi.text(this, "已停止", 11, MinecraftUi.RED, true);
-        lampText.setShadowLayer(dp(1.5f), dp(1.5f), 0, 0xFF000000);
-        lamp.addView(lampText);
-
-        header.addView(lamp, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return header;
-    }
 
     private View buildHome() {
         ScrollView scroll = new ScrollView(this);
@@ -2205,55 +2030,6 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         }
     }
 
-    private View buildHotbar() {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setBackground(MinecraftUi.hotbarDrawable(this));
-        bar.setPadding(dp(5), dp(5), dp(5), dp(5));
-
-        String[] labels = {"首页", "控制台", "AI", "设置"};
-        int[] icons = {MinecraftUi.PixelIconView.HOME, MinecraftUi.PixelIconView.CONSOLE,
-                MinecraftUi.PixelIconView.AI, MinecraftUi.PixelIconView.SETTINGS};
-
-        for (int i = 0; i < 4; i++) {
-            final int index = i;
-            LinearLayout slot = new LinearLayout(this);
-            slot.setOrientation(LinearLayout.VERTICAL);
-            slot.setGravity(Gravity.CENTER);
-            slot.setPadding(dp(3), dp(6), dp(3), dp(5));
-            slot.setBackground(MinecraftUi.hotbarSlotDrawable(this, i == 0));
-
-            MinecraftUi.PixelIconView icon = new MinecraftUi.PixelIconView(this);
-            if (MinecraftUi.MINIMAL || MinecraftUi.ORE || MinecraftUi.LIQUID) {
-                icon.set(icons[i], i == 0 ? 0xFFFFFFFF : MinecraftUi.MUTED);
-            } else {
-                icon.set(icons[i], i == 0 ? MinecraftUi.GREEN_BRIGHT : 0xFFCBBBA4);
-            }
-            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(23), dp(23));
-            slot.addView(icon, ilp);
-
-            TextView label = MinecraftUi.text(this, labels[i], 9,
-                    i == 0 ? ((MinecraftUi.MINIMAL || MinecraftUi.ORE || MinecraftUi.LIQUID) ? 0xFFFFFFFF : 0xFFEAFFDF)
-                            : ((MinecraftUi.MINIMAL || MinecraftUi.ORE || MinecraftUi.LIQUID) ? MinecraftUi.MUTED : 0xFFCBBBA4), true);
-            label.setGravity(Gravity.CENTER);
-            label.setPadding(0, dp(4), 0, 0);
-            slot.addView(label);
-
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(3), 0, dp(3), 0);
-            bar.addView(slot, lp);
-
-            navSlots[i] = slot;
-            navIcons[i] = icon;
-            navLabels[i] = label;
-
-            slot.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { showPage(index); }
-            });
-        }
-        return bar;
-    }
 
     private View scrollWrap(View content) {
         ScrollView sv = new ScrollView(this);
@@ -2347,6 +2123,22 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
      */
 
     /** 玩家管理页的「守护系统」入口。 */
+    /** 顶栏与底部热栏的构建（搬到了 ShellUi）。 */
+    private ShellUi shellUi;
+
+    private ShellUi shellUi() {
+        if (shellUi == null) shellUi = new ShellUi(this);
+        return shellUi;
+    }
+
+    private View buildHeader() {
+        return shellUi().buildHeader();
+    }
+
+    private View buildHotbar() {
+        return shellUi().buildHotbar();
+    }
+
     /** 设置里关于 / 屏幕常亮 / 语言 / 主题四个二级页（搬到了 SettingsPages）。 */
     private SettingsPages settingsPages;
 
@@ -2773,7 +2565,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         });
     }
 
-    private void showManageList() {
+    void showManageList() {
         manageSectionOpen = false;
         if (manageTitle != null) manageTitle.setText(I18n.t("服务器管理"));
         if (manageList.getParent() != null) {
@@ -2786,7 +2578,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         refreshManageGating();
     }
 
-    private void openManageSection(int index) {
+    void openManageSection(int index) {
         if (!ShizukuGate.ensure(this, I18n.t("服务器管理"))) return;
         if (!manageAllowed(index)) {
             toast(manageDeniedReason(index));
@@ -2973,7 +2765,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         });
     }
 
-    private void showPage(int index) {
+    void showPage(int index) {
         if (index < 0 || index >= pages.length) return;
         ensurePage(index);
         if (pages[index] == null) return;
