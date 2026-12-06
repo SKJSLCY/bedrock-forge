@@ -191,6 +191,20 @@ public final class ServerManager {
                 addLog(I18n.t("[启动] ") + lastError);
                 return false;
             }
+            // 状态没跟上（或应用刚被杀过）时也要兜底：先看系统里到底有没有进程
+            int existing = findServerPid();
+            if (existing > 0) {
+                adopt(existing);
+                addLog(I18n.t("[启动] 已有服务端在运行，已接管，不会重复启动"));
+                return true;
+            }
+            if (aliveState() == 1) {
+                lastError = I18n.t("服务端正在启动中，请稍候");
+                addLog(I18n.t("[启动] ") + lastError);
+                return true;
+            }
+            // 清掉上一轮残留的通道进程（服务端已不在时它会让「是否在启动」判断失真）
+            ShizukuShell.sh("pkill -f 'tail -n 0 -f [.]console' 2>/dev/null; true");
             // 控制台通道：一个纯文本文件 + tail -f 喂给服务端 stdin。
             // 应用被杀死后 tail -f 和服务端都还在，下次启动应用直接往文件里追加指令即可。
             StringBuilder script = new StringBuilder();
@@ -199,7 +213,7 @@ public final class ServerManager {
             for (String e : env) script.append("export ").append(e).append("; ");
             script.append("nohup sh -c ")
                     .append(shq("tail -n 0 -f .console.in | ( " + launch + " )"))
-                    .append(" >> Dedicated_Server.txt 2>&1 &");
+                    .append(" >> Dedicated_Server.txt 2>&1 & true");
             ShizukuShell.sh(script.toString());
             lastFifoOk = true;
             addLog(I18n.t("[启动] 已分离启动，控制台通道 .console.in"));
@@ -243,6 +257,31 @@ public final class ServerManager {
             int pid = Integer.parseInt(out.split("\\s+")[0]);
             String alive = ShizukuShell.sh("kill -0 " + pid + " 2>/dev/null && echo yes").trim();
             return "yes".equals(alive) ? pid : 0;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    /**
+     * 服务端存活状态：0 = 没有进程，1 = 正在启动（proot/box64 包装进程还在，原生进程尚未出现），
+     * 2 = 已就绪（pidof bedrock_server 有值）。
+     *
+     * <p>box64 下从「包装进程拉起」到「bedrock_server 真正 exec」要几十秒，
+     * 这段时间 pidof 必然是空的 —— 不能据此判定已关闭。
+     */
+    private static int aliveState() {
+        if (findServerPid() > 0) return 2;
+        try {
+            // 启动阶段：proot 拉起 box64，再由 box64 载入 bedrock_server。
+            // 这里只看 box64 进程名本身——不能匹配命令行里带 box64 的包装进程（tail 会残留）。
+            String n = ShizukuShell.sh(
+                    "ps -A -o NAME 2>/dev/null | grep -cx 'box64' || true").trim();
+            int c = 0;
+            try {
+                c = Integer.parseInt(n);
+            } catch (Throwable ignored) {
+            }
+            return c > 0 ? 1 : 0;
         } catch (Throwable t) {
             return 0;
         }
@@ -303,14 +342,40 @@ public final class ServerManager {
         if (monitorThread != null && monitorThread.isAlive()) return;
         monitorThread = new Thread(new Runnable() {
             @Override public void run() {
-                while (true) {
+                long deadline = System.currentTimeMillis() + 180000;   // 冷启动宽限 3 分钟
+                boolean sawReady = false;
+                int emptyHits = 0;
+                while (running) {
                     try {
                         Thread.sleep(2000);
                     } catch (InterruptedException e) {
                         return;
                     }
                     if (!running) return;
-                    if (findServerPid() != 0) continue;
+                    int st = aliveState();
+                    if (st == 2) {
+                        sawReady = true;
+                        emptyHits = 0;
+                        continue;
+                    }
+                    long now = System.currentTimeMillis();
+                    if (st == 1) {
+                        // 包装进程还在：启动窗口内视为「正在启动」，超时则判定启动失败
+                        if (now - startTime < 180000) {
+                            emptyHits = 0;
+                            continue;
+                        }
+                        running = false;
+                        stopping = false;
+                        adopted = false;
+                        externalPid = 0;
+                        PlayerTracker.markServerStopped();
+                        addLog(I18n.t("[进程结束] 服务端启动超时，未检测到 bedrock_server"));
+                        return;
+                    }
+                    // 完全没有进程
+                    if (!sawReady && now < deadline) continue;
+                    if (++emptyHits < 2) continue;
                     running = false;
                     stopping = false;
                     adopted = false;
@@ -364,7 +429,7 @@ public final class ServerManager {
             public void run() {
                 try {
                     Thread.sleep(sent ? 12000 : 500);
-                    if (running && findServerPid() != 0) {
+                    if (running && aliveState() != 0) {
                         addLog(I18n.t("[停止] 未退出，发送 TERM"));
                         ShizukuShell.sh("kill -TERM $(pidof bedrock_server) 2>/dev/null");
                         Thread.sleep(3000);
@@ -528,14 +593,14 @@ public final class ServerManager {
         } catch (Throwable ignored) {
         }
         long deadline = System.currentTimeMillis() + timeoutSec * 1000L;
-        while (System.currentTimeMillis() < deadline && findServerPid() != 0) {
+        while (System.currentTimeMillis() < deadline && aliveState() != 0) {
             try {
                 Thread.sleep(400);
             } catch (InterruptedException e) {
                 break;
             }
         }
-        if (findServerPid() != 0) {
+        if (aliveState() != 0) {
             try {
                 ShizukuShell.sh("kill -TERM $(pidof bedrock_server) 2>/dev/null");
                 Thread.sleep(2000);
