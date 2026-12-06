@@ -915,17 +915,18 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         });
     }
 
+    /** 冷启动耗时打点（logcat 过滤 bf-perf 可看）。 */
+    static final String TAG_PERF = "bf-perf";
+
     private void buildPagesOnce() {
         if (pages[0] != null) return;
+        long t0 = System.currentTimeMillis();
         pages[0] = buildHome();
-        pages[1] = buildConsole();
-        pages[2] = buildAi();
-        pages[3] = buildSettings();
-        for (View p : pages) {
-            p.setVisibility(View.GONE);
-            content.addView(p, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        }
+        pages[0].setVisibility(View.GONE);
+        content.addView(pages[0], new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        android.util.Log.i(TAG_PERF, "build 首页: " + (System.currentTimeMillis() - t0) + " ms");
+        // 控制台 / AI / 设置首次点开时才建（见 ensurePage），冷启动只负担首页
         managePage = buildManagePage();
         managePage.setVisibility(View.GONE);
         content.addView(managePage, new FrameLayout.LayoutParams(
@@ -946,6 +947,28 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                 }
             }
         }, wait);
+    }
+
+    /** 首次访问某页时才构建：冷启动只建首页，其余页按需（控制台/AI/设置）。 */
+    private void ensurePage(int index) {
+        if (index < 0 || index >= pages.length || pages[index] != null) return;
+        long t0 = System.currentTimeMillis();
+        View v;
+        if (index == 1) {
+            v = buildConsole();
+        } else if (index == 2) {
+            v = buildAi();
+        } else if (index == 3) {
+            v = buildSettings();
+        } else {
+            return;
+        }
+        v.setVisibility(View.GONE);
+        pages[index] = v;
+        content.addView(v, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        android.util.Log.i(TAG_PERF, "build 页" + index + ": "
+                + (System.currentTimeMillis() - t0) + " ms");
     }
 
     private View buildHeader() {
@@ -3866,7 +3889,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     }
 
     private void showPage(int index) {
-        if (index < 0 || index >= pages.length || pages[index] == null) return;
+        if (index < 0 || index >= pages.length) return;
+        ensurePage(index);
+        if (pages[index] == null) return;
         if (index == 2 && aiAssistantView != null) {
             aiAssistantView.refreshStatus();
         }
@@ -3879,12 +3904,12 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         if (managePage != null) managePage.setVisibility(View.GONE);
         if (settingsPage != null) settingsPage.setVisibility(View.GONE);
         for (int i = 0; i < pages.length; i++) {
-            pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
+            if (pages[i] != null) pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
         }
         setHotbarActive(index);
         if (index == 0) refreshHomeDeployState();
         if (index == 1) {
-            consoleScroll.post(new Runnable() {
+            if (consoleScroll != null) consoleScroll.post(new Runnable() {
                 @Override public void run() { consoleScroll.fullScroll(View.FOCUS_DOWN); }
             });
         }
