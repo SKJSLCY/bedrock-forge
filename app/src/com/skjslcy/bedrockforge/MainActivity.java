@@ -55,28 +55,34 @@ import rikka.shizuku.Shizuku;
 
 public class MainActivity extends Activity implements DeploySectionView.Host {
 
+    // ---------------------------------------------------------------- 线程与定时器
     final Handler handler = new Handler(Looper.getMainLooper());
     final ExecutorService io = Executors.newSingleThreadExecutor();
 
+    // ---------------------------------------------------------------- 请求码与启动流程
     static final int REQ_PICK_FILE = 200;
     DeploySectionView.PickCallback pendingPick;
     int pendingPickType = -1;
     PermissionView activePermissionView;
 
+    // ---------------------------------------------------------------- 页面容器与外壳
     private FrameLayout content;
     private Runnable splashFinish;
     boolean agreementFlowStarted;
     private long splashStart;
     final View[] pages = new View[4];
+    // ---------------------------------------------------------------- 底部热栏
     final LinearLayout[] navSlots = new LinearLayout[4];
     final MinecraftUi.PixelIconView[] navIcons = new MinecraftUi.PixelIconView[4];
     final TextView[] navLabels = new TextView[4];
 
+    // ---------------------------------------------------------------- 服务器管理页
     View managePage;
     FrameLayout manageHost;
     View settingsPage;
     FrameLayout settingsHost;
     TextView settingsTitle;
+    // ---------------------------------------------------------------- 首页卡片
     LinearLayout homeCol;
     LinearLayout homeDeployGuide;
     TextView homeGuideText;
@@ -105,6 +111,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
             "一键备份与恢复世界"
     };
 
+    // ---------------------------------------------------------------- 顶部标题与状态灯
     View lampDot;
     TextView oreTitle;
     TextView oreBack;
@@ -126,6 +133,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     }
 
     /** 设置类子页的返回目标；null 表示回设置首页。 */
+    // ---------------------------------------------------------------- 设置页外壳与主题壁纸
     Runnable subPageBack;
     static final int REQ_WALLPAPER = 993;
     String pendingStyle;
@@ -134,6 +142,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     boolean wallpaperForApply;
     TextView themeWallpaperStatus;
     TextView lampText;
+    // ---------------------------------------------------------------- 首页数值与启停按钮
     TextView runStateValue;
     TextView playersValue;
     TextView serverTypeValue;
@@ -158,6 +167,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     Button restartBtn;
     TextView shizukuNote;
 
+    // ---------------------------------------------------------------- 控制台与日志
     TextView consoleText;
     EditText consoleInput;
     ScrollView consoleScroll;
@@ -168,6 +178,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     private String lastLogTail = "";
     long lastLogUpdateMs = 0L;
 
+    // ---------------------------------------------------------------- AI 助手
     private LinearLayout chatMessages;
     private ScrollView chatScroll;
     private EditText aiInput;
@@ -177,6 +188,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     TextView settingsEnv;
     TextView settingsIp;
 
+    // ---------------------------------------------------------------- 运行状态与轮询
     int currentPage = 0;
     int port = 19134;
     String worldName = "Nether62";
@@ -198,6 +210,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     long lastDeviceSampleAt = 0;
     long lastPlayersProbeAt = 0;
     /** 守护系统专用执行器：保证踢人指令不被读档/网络任务阻塞。 */
+    // ---------------------------------------------------------------- 守护系统
     final java.util.concurrent.ExecutorService guardExec =
             java.util.concurrent.Executors.newSingleThreadExecutor();
 
