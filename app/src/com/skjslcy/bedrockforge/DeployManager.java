@@ -815,6 +815,7 @@ public final class DeployManager {
             if (!out.contains(v)) out.add(v);
         }
         loadMcapksVersions(out);
+        fillOfficialGap(out);
         java.util.Collections.sort(out, new java.util.Comparator<String>() {
             @Override public int compare(String a, String b) {
                 return compareVersion(b, a);
@@ -868,6 +869,70 @@ public final class DeployManager {
         catch (Throwable t) { return 0; }
     }
 
+    /**
+     * 官方归档补齐：目录站（MCAPKS）经常缺中间版本（实测缺 1.26.63.1 / 1.26.65.1），
+     * 而官方 zip 地址是齐全的。这里在「目录里最新的稳定版」和「官方最新版」之间逐个探测，
+     * 存在的补进列表 —— 这样新版本发布后旧版本不会被顶替，也不会出现整段空缺。
+     */
+    private static void fillOfficialGap(List<String> out) {
+        String newestStable = null;
+        String newestOfficial = null;
+        // 基准取「目录站（MCAPKS）」里最新的稳定版：out 里已经塞进了官方最新版，
+        // 用它当基准的话 sp == op，缺口永远探测不到。
+        for (String v : MCAPKS_VERSIONS) {
+            if (newestStable == null || compareVersion(v, newestStable) > 0) newestStable = v;
+        }
+        try {
+            java.util.Iterator<String> it = OFFICIAL_URLS.keys();
+            while (it.hasNext()) {
+                String v = it.next();
+                if (newestOfficial == null || compareVersion(v, newestOfficial) > 0) newestOfficial = v;
+            }
+        } catch (Throwable ignored) {
+        }
+        if (newestOfficial == null) return;
+        if (!out.contains(newestOfficial)) out.add(newestOfficial);
+        if (newestStable == null) return;
+        String[] s = newestStable.split("\\.");
+        String[] o = newestOfficial.split("\\.");
+        if (s.length < 4 || o.length < 4) return;
+        int smaj = parseIntSafe(s[0]);
+        int smin = parseIntSafe(s[1]);
+        int sp = parseIntSafe(s[2]);
+        int omaj = parseIntSafe(o[0]);
+        int omin = parseIntSafe(o[1]);
+        int op = parseIntSafe(o[2]);
+        if (omaj != smaj || omin != smin) return;   // 跨小版本时交给目录站与官方条目
+        int probes = 0;
+        for (int patch = sp + 1; patch <= op && probes < 20; patch++, probes++) {
+            String cand = smaj + "." + smin + "." + patch + ".1";
+            if (out.contains(cand)) continue;
+            if (httpHead("https://www.minecraft.net/bedrockdedicatedserver/bin-linux/bedrock-server-"
+                    + cand + ".zip") == 200) {
+                out.add(cand);
+            }
+        }
+    }
+
+    /** 只取状态码，不下载正文（用来判断某个版本在官方归档里是否存在）。 */
+    private static int httpHead(String url) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setRequestMethod("HEAD");
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            c.setInstanceFollowRedirects(true);
+            c.setUseCaches(false);
+            c.setRequestProperty("User-Agent", "MCBDSApp/0.1");
+            return c.getResponseCode();
+        } catch (Throwable t) {
+            return -1;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     private static void loadOfficialUrls() throws Exception {
         String body = httpGet("https://net-secondary.web.minecraft-services.net/api/v1.0/download/links");
         JSONObject root = new JSONObject(body);
@@ -899,6 +964,7 @@ public final class DeployManager {
         c.setReadTimeout(30000);
         c.setInstanceFollowRedirects(true);
         c.setRequestProperty("User-Agent", "MCBDSApp/0.1");
+        c.setUseCaches(false);
         try {
             int code = c.getResponseCode();
             InputStream in = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
