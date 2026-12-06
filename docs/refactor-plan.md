@@ -202,15 +202,15 @@ UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不�
 
 ## 11. 第 9 轮：拆出对话框集合
 
-搬进 `Dialogs`（330 行）：`showManageDialog`（82）、`showWipeFirst`（41）、`showWipeSecond`（46）、
+搬进 `Dialogs`（304 行）：`showManageDialog`（82）、`showWipeFirst`（41）、`showWipeSecond`（46）、
 `showAgreementDialog`（36）、`showAiAgentDialog`（27）、`showPermissionsDialog`（33）、
 `showSettingsPlaceholder`（33）。`MainActivity` 留 7 个一行委托 + 懒加载 `dialogs()`。
 
 | 指标 | 第 8 轮后 | 第 9 轮后 |
 |---|---|---|
-| `MainActivity` | 2,592 行 | **2,323 行** |
-| `Dialogs` | — | 330 行 |
-| 全项目 | 22,363 行 | 22,439 行 |
+| `MainActivity` | 2,592 行 | **2,339 行** |
+| `Dialogs` | — | 304 行 |
+| 全项目 | 22,363 行 | 22,414 行 |
 
 真机验证：设置 → 关于 →「用户协议」对话框正常打开；设置 →「清除所有数据」第一步确认框
 （标题 / 说明 / 取消按钮）正常；崩溃日志为空。
