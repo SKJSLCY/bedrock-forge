@@ -158,21 +158,6 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     private Button restartBtn;
     private TextView shizukuNote;
 
-    /** 经典主题的像素化切换覆盖层（只盖内容区）。 */
-    private PixelSwap pixelSwap;
-    /** 简约主题的圆形揭示覆盖层。 */
-    private CircleReveal circleReveal;
-    /** 简约主题底部栏的拉伸胶囊。 */
-    private HotbarPillBar hotbarBar;
-    /** 上一次显示的底栏页号，用来判断入场方向；-1 表示还没显示过。 */
-    private int lastShownPage = -1;
-    /** 苔石主题的覆盖擦拭覆盖层。 */
-    private WipeSwap wipeSwap;
-    /** 最近一次按下位置（窗口坐标），圆形揭示从点击处开始。 */
-    private float lastDownX = -1f;
-    private float lastDownY = -1f;
-    private long lastDownAt = 0;
-
     private TextView consoleText;
     private EditText consoleInput;
     private ScrollView consoleScroll;
@@ -700,9 +685,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         }
         if (currentPage == 4) {
             if (manageSectionOpen) {
-                switchPageBack(null, new Runnable() { @Override public void run() { showManageList(); } });
+                showManageList();
             } else {
-                switchPageBack(null, new Runnable() { @Override public void run() { showPage(0); } });
+                showPage(0);
             }
         } else if (currentPage != 0) {
             showPage(0);
@@ -950,18 +935,6 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         settingsPage.setVisibility(View.GONE);
         content.addView(settingsPage, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        // 像素化过渡覆盖层：放在 content 最上面，只盖内容区（页面名称与底部按钮仍在外面）
-        pixelSwap = new PixelSwap(this);
-        content.addView(pixelSwap, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        circleReveal = new CircleReveal(this);
-        content.addView(circleReveal, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        wipeSwap = new WipeSwap(this);
-        content.addView(wipeSwap, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
         showPage(0);
         long elapsed = System.currentTimeMillis() - splashStart;
         long wait = Math.max(120, 700 - elapsed);
@@ -1053,14 +1026,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                     return;
                 }
                 if (settingsPage != null && settingsPage.getVisibility() == View.VISIBLE) {
-                    switchPageBack(v, new Runnable() { @Override public void run() { showPage(3); } });
+                    showPage(3);
                 } else if (managePage != null && managePage.getVisibility() == View.VISIBLE) {
-                    // 苔石主题的返回走顶栏箭头，这里也必须经过 switchPageBack 才有过渡
-                    if (manageSectionOpen) {
-                        switchPageBack(v, new Runnable() { @Override public void run() { showManageList(); } });
-                    } else {
-                        switchPageBack(v, new Runnable() { @Override public void run() { showPage(0); } });
-                    }
+                    if (manageSectionOpen) showManageList(); else showPage(0);
                 }
             });
             oreBack = back;
@@ -1298,11 +1266,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         manageLp.topMargin = dp(8);
         col.addView(manageBtn, manageLp);
         manageBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                switchPage(v, new Runnable() {
-                    @Override public void run() { showManagePage(); }
-                });
-            }
+            @Override public void onClick(View v) { showManagePage(); }
         });
 
         shizukuNote = MinecraftUi.text(this, "Shizuku 检查中…", 9, 0xFFD8C7AE, false);
@@ -2326,15 +2290,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     }
 
     private View buildHotbar() {
-        LinearLayout bar;
-        if (MinecraftUi.MINIMAL) {
-            // 简约主题：选中态是一颗会拉伸的胶囊，格子本身不再上色
-            HotbarPillBar pill = new HotbarPillBar(this, MinecraftUi.ACCENT, dp(18));
-            hotbarBar = pill;
-            bar = pill;
-        } else {
-            bar = new LinearLayout(this);
-        }
+        LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setBackground(MinecraftUi.hotbarDrawable(this));
         bar.setPadding(dp(5), dp(5), dp(5), dp(5));
@@ -2349,8 +2305,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
             slot.setOrientation(LinearLayout.VERTICAL);
             slot.setGravity(Gravity.CENTER);
             slot.setPadding(dp(3), dp(6), dp(3), dp(5));
-            slot.setBackground(MinecraftUi.hotbarSlotDrawable(this,
-                    MinecraftUi.MINIMAL ? false : i == 0));
+            slot.setBackground(MinecraftUi.hotbarSlotDrawable(this, i == 0));
 
             MinecraftUi.PixelIconView icon = new MinecraftUi.PixelIconView(this);
             if (MinecraftUi.MINIMAL || MinecraftUi.ORE || MinecraftUi.LIQUID) {
@@ -2900,9 +2855,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     /** 玩家管理页的「守护系统」入口。 */
     public void openGuardPage() {
         showSettingsSubPage(I18n.t("守护系统"), buildGuardPage(), new Runnable() {
-            @Override public void run() {
-                switchPageBack(null, new Runnable() { @Override public void run() { backToPlayerSection(); } });
-            }
+            @Override public void run() { backToPlayerSection(); }
         });
     }
 
@@ -3525,7 +3478,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                 r.run();
                 return;
             }
-            switchPageBack(v, new Runnable() { @Override public void run() { showPage(3); } });
+            showPage(3);
         });
 
         settingsTitle = MinecraftUi.text(this, "设置", 18, Color.WHITE, true);
@@ -3552,15 +3505,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         showSettingsSubPage(title, content, null);
     }
 
-    private void showSettingsSubPage(final String title, final View content, final Runnable back) {
-        switchPage(null, new Runnable() {
-            @Override public void run() {
-                showSettingsSubPageNow(title, content, back);
-            }
-        });
-    }
-
-    private void showSettingsSubPageNow(String title, View content, Runnable back) {
+    private void showSettingsSubPage(String title, View content, Runnable back) {
         subPageBack = back;
         if (settingsPage == null) return;
         settingsTitle.setText(I18n.t(title));
@@ -3594,9 +3539,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                     return;
                 }
                 if (manageSectionOpen) {
-                    switchPageBack(v, new Runnable() { @Override public void run() { showManageList(); } });
+                    showManageList();
                 } else {
-                    switchPageBack(v, new Runnable() { @Override public void run() { showPage(0); } });
+                    showPage(0);
                 }
             }
         });
@@ -3646,116 +3591,10 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
             panel.addView(item, ilp);
             manageButtons[i] = item;
             item.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    switchPage(v, new Runnable() {
-                        @Override public void run() { openManageSection(index); }
-                    });
-                }
+                @Override public void onClick(View v) { openManageSection(index); }
             });
         }
         return scroll;
-    }
-
-    /**
-     * 页面切换：经典主题走像素化过渡，其它主题直接切；
-     * 系统关闭动画（减缓动作）时退化为短淡出；过渡进行中再触发则立即执行，避免套娃。
-     */
-    private void switchPage(final View anchor, final Runnable change) {
-        switchPage(1, anchor, change);
-    }
-
-    private void switchPageBack(final View anchor, final Runnable change) {
-        switchPage(-1, anchor, change);
-    }
-
-    /** @param dir +1 前进（面板从左往右扫），-1 返回（从右往左扫） */
-    private void switchPage(int dir, final View anchor, final Runnable change) {
-        if (MinecraftUi.ORE && wipeSwap != null && !wipeSwap.busy()) {
-            WipeSwap.Swap wipe = new WipeSwap.Swap() {
-                @Override public void apply() { change.run(); }
-            };
-            if (animationsDisabled()) {
-                wipeSwap.playFade(wipe);
-            } else {
-                wipeSwap.play(dir, wipe);
-            }
-            return;
-        }
-        if (MinecraftUi.MINIMAL && circleReveal != null) {
-            final int[] pt = anchorPoint(anchor);
-            CircleReveal.Swap swap = new CircleReveal.Swap() {
-                @Override public void apply() { change.run(); }
-            };
-            if (animationsDisabled()) {
-                circleReveal.playFade(swap);
-            } else {
-                circleReveal.play(pt[0], pt[1], swap);
-            }
-            return;
-        }
-        if (pixelSwap == null || !isClassicTheme() || pixelSwap.busy()) {
-            change.run();
-            return;
-        }
-        PixelSwap.Swap swap = new PixelSwap.Swap() {
-            @Override public void apply() { change.run(); }
-        };
-        if (animationsDisabled()) {
-            pixelSwap.playFade(swap);
-        } else {
-            pixelSwap.play(swap);
-        }
-    }
-
-    /** 圆形揭示的起点：优先用最近的点击位置，键盘触发时用按钮中心，再兜底内容中心。 */
-    private int[] anchorPoint(View anchor) {
-        int w = content == null ? 1 : Math.max(1, content.getWidth());
-        int h = content == null ? 1 : Math.max(1, content.getHeight());
-        int[] cl = new int[2];
-        if (content != null) content.getLocationInWindow(cl);
-        if (lastDownAt > 0 && android.os.SystemClock.uptimeMillis() - lastDownAt < 1500) {
-            return new int[]{clampInt((int) (lastDownX - cl[0]), 0, w),
-                    clampInt((int) (lastDownY - cl[1]), 0, h)};
-        }
-        if (anchor != null && anchor.getWidth() > 0 && anchor.getHeight() > 0) {
-            int[] al = new int[2];
-            anchor.getLocationInWindow(al);
-            return new int[]{clampInt(al[0] - cl[0] + anchor.getWidth() / 2, 0, w),
-                    clampInt(al[1] - cl[1] + anchor.getHeight() / 2, 0, h)};
-        }
-        return new int[]{w / 2, h / 2};
-    }
-
-    private static int clampInt(int v, int lo, int hi) {
-        return v < lo ? lo : (v > hi ? hi : v);
-    }
-
-    /** 记录按下位置：圆形揭示『从点击处开始』。 */
-    @Override
-    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
-        if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
-            lastDownX = ev.getX();
-            lastDownY = ev.getY();
-            lastDownAt = android.os.SystemClock.uptimeMillis();
-        }
-        return super.dispatchTouchEvent(ev);
-    }
-
-    /** 经典主题 = 非简约、非苔石、非玻璃。 */
-    private boolean isClassicTheme() {
-        return !MinecraftUi.MINIMAL && !MinecraftUi.ORE && !MinecraftUi.LIQUID;
-    }
-
-    /** 系统「减弱动画 / 减缓动作」：动画时长为 0 时按关闭处理。 */
-    private boolean animationsDisabled() {
-        try {
-            if (android.provider.Settings.Global.getFloat(getContentResolver(),
-                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) return true;
-            if (android.provider.Settings.Global.getFloat(getContentResolver(),
-                    android.provider.Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) == 0f) return true;
-        } catch (Throwable ignored) {
-        }
-        return false;
     }
 
     private void showManagePage() {
@@ -3858,9 +3697,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
             section = new AddonsSectionView(this, this);
         } else if ("服务器设置".equals(label)) {
             ServerSettingsView view = new ServerSettingsView(this, new Runnable() {
-                @Override public void run() {
-                    switchPageBack(null, new Runnable() { @Override public void run() { showManageList(); } });
-                }
+                @Override public void run() { showManageList(); }
             }, new ServerSettingsView.OnSaved() {
                 @Override public void onSaved(Map<String, String> values) {
                     try {
@@ -3913,9 +3750,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         panel.addView(back, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
         back.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                switchPageBack(v, new Runnable() { @Override public void run() { showManageList(); } });
-            }
+            @Override public void onClick(View v) { showManageList(); }
         });
 
         col.addView(panel, new LinearLayout.LayoutParams(
@@ -3924,17 +3759,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     }
 
     private void setHotbarActive(int index) {
-        if (hotbarBar != null && navSlots != null && index >= 0 && index < navSlots.length) {
-            if (hotbarBar.getWidth() == 0) {
-                hotbarBar.jumpTo(navSlots[index]);
-            } else {
-                hotbarBar.animateTo(navSlots[index], animationsDisabled());
-            }
-        }
         for (int i = 0; i < navSlots.length; i++) {
             boolean active = i == index;
-            navSlots[i].setBackground(MinecraftUi.hotbarSlotDrawable(this,
-                    MinecraftUi.MINIMAL ? false : active));
+            navSlots[i].setBackground(MinecraftUi.hotbarSlotDrawable(this, active));
             navIcons[i].set(i == 0 ? MinecraftUi.PixelIconView.HOME :
                     i == 1 ? MinecraftUi.PixelIconView.CONSOLE :
                     i == 2 ? MinecraftUi.PixelIconView.AI : MinecraftUi.PixelIconView.SETTINGS,
@@ -4055,11 +3882,6 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
             pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
         }
         setHotbarActive(index);
-        if (MinecraftUi.MINIMAL && lastShownPage >= 0 && lastShownPage != index) {
-            int dir = index > lastShownPage ? 1 : -1;
-            PageEntrance.run(pages[index], dir, animationsDisabled());
-        }
-        lastShownPage = index;
         if (index == 0) refreshHomeDeployState();
         if (index == 1) {
             consoleScroll.post(new Runnable() {
