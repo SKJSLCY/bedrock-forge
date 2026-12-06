@@ -134,29 +134,29 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     boolean wallpaperForApply;
     TextView themeWallpaperStatus;
     TextView lampText;
-    private TextView runStateValue;
+    TextView runStateValue;
     private TextView playersValue;
     private TextView serverTypeValue;
     private TextView serverVersionValue;
     private TextView gameVersionValue;
-    private TextView ipValue;
-    private TextView worldValue;
+    TextView ipValue;
+    TextView worldValue;
     private TextView onlineModeValue;
-    private TextView uptimeValue;
-    private String liveLevel = "";
+    TextView uptimeValue;
+    String liveLevel = "";
     private String liveGameVersion = "";
     private int liveProtocol = 0;
-    private TextView cpuValue;
-    private TextView memValue;
-    private TextView netValue;
-    private TextView tpsValue;
-    private MinecraftUi.SegmentBar cpuBar;
-    private MinecraftUi.SegmentBar memBar;
-    private MinecraftUi.SegmentBar tpsBar;
-    private Button startBtn;
-    private Button stopBtn;
-    private Button restartBtn;
-    private TextView shizukuNote;
+    TextView cpuValue;
+    TextView memValue;
+    TextView netValue;
+    TextView tpsValue;
+    MinecraftUi.SegmentBar cpuBar;
+    MinecraftUi.SegmentBar memBar;
+    MinecraftUi.SegmentBar tpsBar;
+    Button startBtn;
+    Button stopBtn;
+    Button restartBtn;
+    TextView shizukuNote;
 
     private TextView consoleText;
     private EditText consoleInput;
@@ -173,30 +173,30 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     private EditText aiInput;
     private final LinearLayout[] aiTabs = new LinearLayout[2];
 
-    private TextView settingsShizuku;
-    private TextView settingsEnv;
-    private TextView settingsIp;
+    TextView settingsShizuku;
+    TextView settingsEnv;
+    TextView settingsIp;
 
     int currentPage = 0;
-    private int port = 19134;
-    private String worldName = "Nether62";
+    int port = 19134;
+    String worldName = "Nether62";
     private volatile boolean onlineMode = true;
-    private boolean shizukuPermissionRequested;
-    private volatile String lanIp = null;
-    private volatile boolean serverReady = false;
+    boolean shizukuPermissionRequested;
+    volatile String lanIp = null;
+    volatile boolean serverReady = false;
     private long lastLogTailAt;
     private long lastListAt;
     private volatile boolean logTailBusy;
     private boolean lastServerRunning;
     private long lastFetch = 0L;
-    private long nextTpsQuery = 0L;
-    private long pendingTpsAt = 0L;
-    private long lastGametimeTicks = -1L;
-    private long lastGametimeAt = 0L;
-    private int tps = 0;
+    long nextTpsQuery = 0L;
+    long pendingTpsAt = 0L;
+    long lastGametimeTicks = -1L;
+    long lastGametimeAt = 0L;
+    int tps = 0;
 
     private long lastDeviceSampleAt = 0;
-    private long lastPlayersProbeAt = 0;
+    long lastPlayersProbeAt = 0;
     /** 守护系统专用执行器：保证踢人指令不被读档/网络任务阻塞。 */
     final java.util.concurrent.ExecutorService guardExec =
             java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -213,11 +213,11 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
     private boolean lastCfgOnline = false;
     private long lastExternalCheckAt = 0;
     /** 本次启动时日志文件的字节位置：只解析这之后的行，避免读到上一轮的在线人数。 */
-    private volatile long logStartOffset = -1;
+    volatile long logStartOffset = -1;
     private long lastPropsAt = 0;
 
-    private long fbAt = 0;
-    private boolean fbReady = false;
+    long fbAt = 0;
+    boolean fbReady = false;
     /** 上一次写进「玩家在线」的文本，值没变就不动 UI，避免闪烁。 */
     private String lastPlayersText = "";
 
@@ -225,91 +225,9 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
      * 服务端就绪兜底：/v1/join 不可用（返回空体）时，用日志与运行时长判断，
      * 并从 "There are X/Y players online" 行解析在线人数。结果缓存 3 秒。
      */
-    private boolean readyFallback(ServerManager m) {
-        long now = System.currentTimeMillis();
-        if (now - fbAt < 3000) return fbReady;
-        fbAt = now;
-        fbReady = false;
-        // 外部遗留进程：应用重启后拿不到它的 stdout，直接按“运行中”处理
-        if (m.isExternal()) {
-            fbReady = true;
-            return true;
-        }
-        String[] logs = m.getLogs();
-        int from = Math.max(0, logs.length - 300);
-        java.util.regex.Pattern p = java.util.regex.Pattern
-                .compile("THERE ARE (\\d+)/(\\d+) PLAYERS ONLINE");
-        for (int i = logs.length - 1; i >= from; i--) {
-            String u = logs[i] == null ? "" : logs[i].toUpperCase(java.util.Locale.US);
-            if (u.contains("SERVER STARTED")) fbReady = true;
-            java.util.regex.Matcher mt = p.matcher(u);
-            if (mt.find()) {
-                fbReady = true;
-                try {
-                    m.seedCount(Integer.parseInt(mt.group(1)), Integer.parseInt(mt.group(2)));
-                } catch (Throwable ignored) {
-                }
-                break;
-            }
-        }
-        if (!fbReady) {
-            long start = m.getStartTime();
-            fbReady = start > 0 && now - start > 60000;
-        }
-        return fbReady;
-    }
 
     /** /v1/join 失效时的在线人数兜底：每 5 秒读一次实例日志尾部。 */
-    private void probePlayers(boolean running) {
-        long now = System.currentTimeMillis();
-        if (!running || now - lastPlayersProbeAt < 3000) return;
-        lastPlayersProbeAt = now;
-        io.execute(new Runnable() {
-            @Override public void run() {
-                String out;
-                try {
-                    String path = DeployManager.SERVER_DIR + "/Dedicated_Server.txt";
-                    String range = logStartOffset > 0
-                            ? ("tail -c +" + (logStartOffset + 1) + " | tail -c 262144") : "tail -n 300";
-                    out = ShizukuShell.sh(range + " '" + path + "' 2>/dev/null");
-                } catch (Throwable t) {
-                    return;
-                }
-                if (out == null) return;
-                java.util.regex.Matcher mt = java.util.regex.Pattern
-                        .compile("There are (\\d+)/(\\d+) players online").matcher(out);
-                int pl = -1, mx = -1;
-                while (mt.find()) {
-                    try {
-                        pl = Integer.parseInt(mt.group(1));
-                        mx = Integer.parseInt(mt.group(2));
-                    } catch (Throwable ignored) {
-                    }
-                }
-                if (pl < 0) return;
-                ServerManager.get().seedCount(pl, mx);
-                runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        renderPlayers();
-                    }
-                });
-            }
-        });
-    }
 
-    private void markLogStart() {
-        io.execute(new Runnable() {
-            @Override public void run() {
-                try {
-                    String out = ShizukuShell.sh("stat -c %s '"
-                            + DeployManager.SERVER_DIR + "/Dedicated_Server.txt' 2>/dev/null || echo 0");
-                    logStartOffset = Long.parseLong(out.trim());
-                } catch (Throwable t) {
-                    logStartOffset = -1;
-                }
-            }
-        });
-    }
 
     private final Runnable poll = new Runnable() {
         @Override
@@ -2123,6 +2041,38 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
      */
 
     /** 玩家管理页的「守护系统」入口。 */
+    /** 首页状态刷新（运行灯 / 负荷 / 在线人数 / TPS / 日志起点），实现在 StatusPoller。 */
+    private StatusPoller statusPoller;
+
+    StatusPoller statusPoller() {
+        if (statusPoller == null) statusPoller = new StatusPoller(this);
+        return statusPoller;
+    }
+
+    private void updateState() {
+        statusPoller().updateState();
+    }
+
+    private void probePlayers(boolean running) {
+        statusPoller().probePlayers(running);
+    }
+
+    boolean readyFallback(ServerManager m) {
+        return statusPoller().readyFallback(m);
+    }
+
+    private void markLogStart() {
+        statusPoller().markLogStart();
+    }
+
+    String formatDuration(long ms) {
+        return statusPoller().formatDuration(ms);
+    }
+
+    private void sampleTps(long now) {
+        statusPoller().sampleTps(now);
+    }
+
     /** 顶栏与底部热栏的构建（搬到了 ShellUi）。 */
     private ShellUi shellUi;
 
@@ -2949,193 +2899,8 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
 
     // ---------------------------------------------------------------- polling
 
-    private void sampleTps(long now) {
-        ServerManager m = ServerManager.get();
-        if (!m.isRunning() || !(serverReady || readyFallback(m))) {
-            tps = 0;
-            lastGametimeTicks = -1;
-            lastGametimeAt = 0;
-            pendingTpsAt = 0;
-            nextTpsQuery = 0;
-            return;
-        }
-        if (now >= nextTpsQuery) {
-            m.send("time query gametime");
-            nextTpsQuery = now + 3000;
-            pendingTpsAt = now;
-        }
-        if (pendingTpsAt == 0) return;
-        String[] logs = m.getLogs();
-        for (int i = logs.length - 1; i >= 0 && i >= logs.length - 20; i--) {
-            String line = logs[i];
-            int idx = line.indexOf("Gametime is ");
-            if (idx < 0) continue;
-            long ticks;
-            try {
-                ticks = Long.parseLong(line.substring(idx + "Gametime is ".length()).trim());
-            } catch (Throwable t) {
-                continue;
-            }
-            if (ticks == lastGametimeTicks) break;
-            if (lastGametimeTicks >= 0 && lastGametimeAt > 0) {
-                double sec = (now - lastGametimeAt) / 1000.0;
-                if (sec >= 2.5 && sec <= 20) {   // 查询周期已降到 3s
-                    int v = (int) Math.round((ticks - lastGametimeTicks) / sec);
-                    tps = Math.max(0, Math.min(20, v));
-                }
-            }
-            lastGametimeTicks = ticks;
-            lastGametimeAt = now;
-            pendingTpsAt = 0;
-            break;
-        }
-    }
 
-    private String formatDuration(long ms) {
-        if (ms < 0) ms = 0;
-        long totalSec = ms / 1000;
-        long days = totalSec / 86400;
-        long hours = (totalSec % 86400) / 3600;
-        long minutes = (totalSec % 3600) / 60;
-        long seconds = totalSec % 60;
-        StringBuilder sb = new StringBuilder();
-        if (days > 0) sb.append(days).append(I18n.t("天"));
-        if (hours > 0 || days > 0) sb.append(hours).append(I18n.t("小时"));
-        if (minutes > 0 || hours > 0 || days > 0) sb.append(minutes).append(I18n.t("分钟"));
-        sb.append(seconds).append(I18n.t("秒"));
-        return sb.toString();
-    }
 
-    private void updateState() {
-        ServerManager m = ServerManager.get();
-        boolean running = m.isRunning();
-        boolean stopping = m.isStopping();
-        boolean ready = serverReady || (running && readyFallback(m));
-        if (uptimeValue != null) {
-            if (running && m.getStartTime() > 0) {
-                uptimeValue.setText(formatDuration(System.currentTimeMillis() - m.getStartTime()));
-            } else {
-                uptimeValue.setText(I18n.t("未运行"));
-            }
-        }
-
-        String state;
-        int color;
-        if (running && stopping) {
-            state = I18n.t("停止中");
-            color = MinecraftUi.AMBER;
-        } else if (running && !ready) {
-            state = I18n.t("启动中");
-            color = MinecraftUi.AMBER;
-        } else if (running) {
-            state = I18n.t("运行中");
-            color = MinecraftUi.GREEN;
-        } else {
-            state = I18n.t("已停止");
-            color = MinecraftUi.RED;
-        }
-
-        if (lampText != null) {
-            lampText.setText(state);
-            lampText.setTextColor(color);
-        }
-        if (lampDot != null) {
-            lampDot.setBackgroundColor(color);
-        }
-        if (runStateValue != null) {
-            runStateValue.setText(running ? state : I18n.t("已关闭"));
-            runStateValue.setTextColor(color);
-        }
-        if (startBtn != null) startBtn.setEnabled(!running);
-        if (stopBtn != null) stopBtn.setEnabled(running);
-        if (restartBtn != null) restartBtn.setEnabled(running);
-        if (startBtn != null) startBtn.setAlpha(startBtn.isEnabled() ? 1f : 0.5f);
-        if (stopBtn != null) stopBtn.setAlpha(stopBtn.isEnabled() ? 1f : 0.5f);
-        if (restartBtn != null) restartBtn.setAlpha(restartBtn.isEnabled() ? 1f : 0.5f);
-
-        if (!running) serverReady = false;
-        renderPlayers();
-
-        boolean shizuku;
-        boolean granted = false;
-        try {
-            IBinder binder = Shizuku.getBinder();
-            shizuku = binder != null && binder.isBinderAlive() && Shizuku.pingBinder();
-            if (shizuku) {
-                granted = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
-            }
-        } catch (Throwable t) {
-            shizuku = false;
-        }
-        if (shizuku && !granted && !shizukuPermissionRequested) {
-            shizukuPermissionRequested = true;
-            try {
-                Shizuku.requestPermission(0);
-                toast(I18n.t("检测到 Shizuku，正在请求授权"));
-            } catch (Throwable ignored) {
-            }
-        }
-        String s;
-        int sc;
-        if (!shizuku) {
-            s = I18n.t("Shizuku 未运行 · 请先启动 Shizuku");
-            sc = 0xFFFFB4AB;
-        } else if (!granted) {
-            s = I18n.t("Shizuku 已连接 · 待授权");
-            sc = 0xFFFFD180;
-        } else {
-            s = I18n.t("Shizuku 已连接");
-            sc = 0xFFB8FFB0;
-        }
-        if (shizukuNote != null) {
-            shizukuNote.setText(s);
-            shizukuNote.setTextColor(sc);
-        }
-        if (settingsShizuku != null) {
-            settingsShizuku.setText(!shizuku ? I18n.t("未运行") : granted ? I18n.t("已连接") : I18n.t("待授权"));
-        }
-        if (settingsEnv != null) {
-            settingsEnv.setText(EnvManager.isInstalled(this) ? I18n.t("已安装") : I18n.t("未安装"));
-        }
-        if (settingsIp != null) {
-            settingsIp.setText(lanIp == null ? "--" : lanIp + ":" + port);
-        }
-
-        if (ipValue != null) ipValue.setText(lanIp == null ? I18n.t("获取中…") : lanIp);
-        if (worldValue != null) {
-            String level = (serverReady && !liveLevel.isEmpty()) ? liveLevel : worldName;
-            worldValue.setText(port + " · " + level);
-        }
-
-        // 设备 CPU/内存/网络只依赖“是否运行”，不再被服务端就绪判定连坐
-        boolean showMetrics = running;
-        boolean tpsReady = running && ready && tps > 0;
-        DeviceMonitor dm = DeviceMonitor.get();
-        if (cpuValue != null) cpuValue.setText(showMetrics ? dm.cpuPercent + "%" : "--");
-        if (memValue != null) {
-            memValue.setText(showMetrics && dm.memoryTotal > 0
-                    ? String.format(Locale.US, "%.1fGB", dm.memoryUsed / 1000000000.0) : "--");
-        }
-        if (netValue != null) {
-            netValue.setText(showMetrics
-                    ? String.format(Locale.US, "↑%.1f ↓%.1f", dm.txMbps, dm.rxMbps)
-                    : "↑--  ↓--");
-        }
-        if (tpsValue != null) tpsValue.setText(tpsReady ? String.valueOf(tps) : "--");
-        if (cpuBar != null) cpuBar.set(10, showMetrics ? Math.min(10, dm.cpuPercent / 10) : 0);
-        if (memBar != null) {
-            int memSeg = showMetrics && dm.memoryTotal > 0
-                    ? (int) Math.min(10, dm.memoryUsed * 10 / dm.memoryTotal) : 0;
-            memBar.set(10, memSeg);
-        }
-        if (tpsBar != null) {
-            int tpsColor = !tpsReady ? 0xFF7B7B7B
-                    : (tps >= 15 ? MinecraftUi.GREEN_BRIGHT : (tps >= 8 ? MinecraftUi.AMBER : MinecraftUi.RED));
-            tpsBar.set(10, tpsReady ? Math.min(10, tps / 2) : 0);
-            tpsBar.setColor(tpsColor);
-            if (tpsValue != null) tpsValue.setTextColor(MinecraftUi.MINIMAL ? MinecraftUi.PANEL_TEXT : 0xFF111111);
-        }
-    }
 
     /** 自动化命令的回显与服务端拒绝回复：只在控制台隐藏，不影响功能。 */
     private boolean isAutomationNoise(String line) {
@@ -3271,7 +3036,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
      * 在线人数：唯一写入口，值没变就不动 UI。
      * 数据来源是 ServerManager 的权威计数（list 输出 / 进服离服事件 / 日志探针）。
      */
-    private void renderPlayers() {
+    void renderPlayers() {
         if (playersValue == null) return;
         ServerManager m = ServerManager.get();
         String text;

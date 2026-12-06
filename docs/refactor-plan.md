@@ -159,3 +159,22 @@ UI 线程原本承担的 N 次 shell 往返归零；服务器设置页打开不�
 **搬迁脚本的坑（第 3 条）**：这次是把「创建 View 的方法」搬走，它们会**给 Activity 的字段赋值**
 （`lampText = ...`、`navSlots[i] = ...`）。自动改写要把这些字段名也补 `a.` 前缀，
 否则编译只会报「cannot find symbol」，而不会提示你「这些是 Activity 的字段」。
+
+## 9. 第 7 轮：拆出状态刷新（StatusPoller）
+
+搬进 `StatusPoller`（279 行）：`updateState`（130）、`sampleTps`（41）、`probePlayers`（36）、
+`readyFallback`（33）、`formatDuration`（14）、`markLogStart`（13）——「读状态 → 写 UI」这一整条链。
+`poll` 仍留在 `MainActivity` 当定时器，调用改为 `statusPoller().xxx()`。
+相关字段（`serverReady` `lanIp` `logStartOffset` `fbAt` `fbReady` `tps…` 以及首页各 TextView）改为同包可见。
+
+| 指标 | 第 6 轮后 | 第 7 轮后 |
+|---|---|---|
+| `MainActivity` | 3,021 行 | **2,784 行** |
+| `StatusPoller` | — | 279 行 |
+| 全项目 | 22,281 行 | 22,323 行 |
+
+真机验证：启动前「已停止 / 未运行」，启动 30 秒后「运行中 / **30秒**（运行时长在走）」；
+负荷面板 CPU 34%、内存 5.9GB、网络 ↑0.0 ↓0.1、TPS 20 都是实时值 → 轮询链路正常，崩溃日志为空。
+
+**脚本坑（第 4 条）**：`Shizuku`（第三方 `rikka.shizuku.Shizuku`）和 `PackageManager` 是**类**不是成员，
+自动补 `a.` 会变成 `a.Shizuku`；这类名字要在纠偏阶段单独识别，改成补 import 而不是补前缀。
