@@ -28,6 +28,13 @@ public final class DeployManager {
     private static final JSONObject OFFICIAL_URLS = new JSONObject();
     private static volatile boolean repairingRuntime;
     private static final java.util.Set<String> MCAPKS_VERSIONS = new java.util.HashSet<>();
+    /**
+     * 官方最早公开提供的 BDS 下载版本：1.6.0.15（2018-08-28，随基岩版 1.6.0 发布）。
+     * 1.6.0.14 是客户端内部版本号，官方归档没有对应的 Linux 服务端包（HEAD 404）。
+     * MCAPKS 目录混入了大量 Bedrock 客户端历史版本（0.x~1.5.x、1.6.0.1~1.6.0.14 等），
+     * 这些版本没有官方 Linux 服务端包，不能出现在实例下载列表里。
+     */
+    private static final String MIN_BDS_VERSION = "1.6.0.15";
     public static final int TYPE_SERVER = 0;
     public static final int TYPE_RUNTIME = 1;
 
@@ -555,7 +562,8 @@ public final class DeployManager {
 
     public static void installServer(Context context, File archive, String source, String version,
                                      Progress p) throws Exception {
-        installServer(context, ImportSource.ofFile(archive), source, version, false, null, null, p);
+        // 不带 freshInstance 的重载只用于「新增实例」：新实例必须独立，不迁移当前实例数据。
+        installServer(context, ImportSource.ofFile(archive), source, version, true, null, null, p);
     }
 
     public static void installServer(Context context, File archive, String source, String version,
@@ -579,7 +587,8 @@ public final class DeployManager {
 
     public static void installServer(Context context, ImportSource archive, String source,
                                      String version, Progress p) throws Exception {
-        installServer(context, archive, source, version, false, null, null, p);
+        // 同上：默认按新建独立实例处理；升级必须显式传 freshInstance=false 与 sourceInstanceId。
+        installServer(context, archive, source, version, true, null, null, p);
     }
 
     public static void installServer(Context context, ImportSource archive, String source,
@@ -618,16 +627,20 @@ public final class DeployManager {
         }
 
         p.update(70, freshInstance ? I18n.t("新建独立实例（不复制世界）…") : I18n.t("保留世界与配置…"));
+        String inheritedName = null;
         if (!freshInstance) {
             String sourceDir = SERVER_DIR;
+            String sourceId = sourceInstanceId;
             if (sourceInstanceId != null && !sourceInstanceId.isEmpty()) {
                 String candidate = SERVERS_DIR + "/" + sourceInstanceId;
                 if (exists(candidate + "/bedrock_server")) sourceDir = candidate;
             }
-            String[] keep = {"worlds", "server.properties", "allowlist.json", "permissions.json", "keys"};
-            for (String k : keep) {
-                ShizukuShell.sh("if [ -e " + q(sourceDir + "/" + k) + "] && [ ! -e " + q(stage + "/" + k)
-                        + " ]; then cp -a " + q(sourceDir + "/" + k) + " " + q(stage + "/" + k) + "; fi");
+            migrateInstanceData(sourceDir, stage);
+            if (instanceName == null || instanceName.trim().isEmpty()) {
+                if (sourceId == null || sourceId.isEmpty()) {
+                    sourceId = sourceDir.substring(sourceDir.lastIndexOf('/') + 1);
+                }
+                inheritedName = InstanceStore.inheritedUpgradeName(sourceDir, sourceId, version);
             }
         }
         ShizukuShell.sh("chmod 755 " + q(stage + "/bedrock_server"));
@@ -655,6 +668,8 @@ public final class DeployManager {
         InstanceStore.read(id);
         if (instanceName != null && !instanceName.trim().isEmpty()) {
             InstanceStore.rename(id, instanceName.trim());
+        } else if (inheritedName != null) {
+            InstanceStore.setInheritedName(id, inheritedName);
         }
         prefs(context).edit()
                 .putString("server_version", known)
@@ -664,6 +679,60 @@ public final class DeployManager {
         String shown = detectServerVersion(context);
         p.update(100, I18n.t("服务端部署完成") + (shown.equals("未知") || shown.equals(I18n.t("未知")) ? "" : "：" + shown)
                 + I18n.t("（已保留旧版本）"));
+    }
+
+    private static final String[] ADDON_PACK_DIRS = {
+            "behavior_packs", "resource_packs",
+            "development_behavior_packs", "development_resource_packs"
+    };
+
+    /**
+     * 升级时把旧实例的用户数据迁到新安装包暂存目录（全部在 stage 上操作，失败不影响旧实例）：
+     * 世界、server.properties（与新默认值合并，旧设置原样保留）、addons（分组文件 + 自定义包，
+     * 内置包仍用新版本的）、玩家管理数据（白名单 / 权限 / 玩家记录 / keys）。
+     * 复制用 cp -aL：把符号链接指向的实际文件也复制过来，避免新实例通过链接回指旧实例。
+     */
+    private static void migrateInstanceData(String sourceDir, String stage) throws Exception {
+        // 1) server.properties：新文件的注释/新增键保留，旧文件写过的键原样覆盖
+        if (exists(sourceDir + "/server.properties")) {
+            if (!exists(stage + "/server.properties")) {
+                ShizukuShell.sh("cp -aL " + q(sourceDir + "/server.properties") + " "
+                        + q(stage + "/server.properties"));
+            } else {
+                String oldProps = ShizukuShell.read(sourceDir + "/server.properties");
+                String newProps = ShizukuShell.read(stage + "/server.properties");
+                ShizukuShell.write(stage + "/server.properties",
+                        ServerPropertiesMerge.merge(oldProps, newProps));
+            }
+        }
+
+        // 2) 世界整体替换（world_*_packs.json 就在 worlds/<level> 里）
+        ShizukuShell.sh("if [ -d " + q(sourceDir + "/worlds") + " ]; then rm -rf "
+                + q(stage + "/worlds") + " && cp -aL " + q(sourceDir + "/worlds") + " "
+                + q(stage + "/worlds") + "; fi");
+
+        // 3) addons：只补新包目录里没有的自定义包，同名内置包保留新版本
+        for (String base : ADDON_PACK_DIRS) {
+            String src = q(sourceDir + "/" + base);
+            String dst = q(stage + "/" + base);
+            ShizukuShell.sh("if [ -d " + src + " ]; then mkdir -p " + dst
+                    + "; for d in " + src + "/*; do [ -e \"$d\" ] || continue; "
+                    + "n=$(basename \"$d\"); [ -e " + dst + "/\"$n\" ] || cp -aL \"$d\" "
+                    + dst + "/\"$n\"; done; fi");
+        }
+        ShizukuShell.sh("if [ -f " + q(sourceDir + "/.bf_addons.json") + " ]; then cp -aL "
+                + q(sourceDir + "/.bf_addons.json") + " " + q(stage + "/.bf_addons.json") + "; fi");
+
+        // 4) 玩家管理：白名单 / 操作员权限 / 旧版玩家记录 / 分世界玩家记录 / keys
+        String[] playerFiles = {"allowlist.json", "permissions.json", "players.json"};
+        for (String f : playerFiles) {
+            ShizukuShell.sh("if [ -f " + q(sourceDir + "/" + f) + " ]; then cp -aL "
+                    + q(sourceDir + "/" + f) + " " + q(stage + "/" + f) + "; fi");
+        }
+        ShizukuShell.sh("for f in " + q(sourceDir) + "/.bf_players-*.json; do [ -f \"$f\" ] || continue; "
+                + "cp -aL \"$f\" " + q(stage) + "/; done");
+        ShizukuShell.sh("if [ -d " + q(sourceDir + "/keys") + " ]; then rm -rf " + q(stage + "/keys")
+                + " && cp -aL " + q(sourceDir + "/keys") + " " + q(stage + "/keys") + "; fi");
     }
 
     public static String currentServerVersion() {
@@ -809,10 +878,15 @@ public final class DeployManager {
         java.util.Iterator<String> it = OFFICIAL_URLS.keys();
         while (it.hasNext()) {
             String v = it.next();
-            if (!out.contains(v)) out.add(v);
+            if (compareVersion(v, MIN_BDS_VERSION) >= 0 && !out.contains(v)) out.add(v);
         }
         loadMcapksVersions(out);
         fillOfficialGap(out);
+        // 只保留官方提供过 BDS 下载的版本；低版本是 MCAPKS 混入的客户端版本号。
+        java.util.Iterator<String> keep = out.iterator();
+        while (keep.hasNext()) {
+            if (compareVersion(keep.next(), MIN_BDS_VERSION) < 0) keep.remove();
+        }
         java.util.Collections.sort(out, new java.util.Comparator<String>() {
             @Override public int compare(String a, String b) {
                 return compareVersion(b, a);
@@ -834,7 +908,7 @@ public final class DeployManager {
             JSONObject o = arr.optJSONObject(i);
             if (o == null || o.optBoolean("beta")) continue;
             String v = normalizeVersion(o.optString("version", ""));
-            if (v.isEmpty()) continue;
+            if (v.isEmpty() || compareVersion(v, MIN_BDS_VERSION) < 0) continue;
             MCAPKS_VERSIONS.add(v);
             if (!out.contains(v)) out.add(v);
         }

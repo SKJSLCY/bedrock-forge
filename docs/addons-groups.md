@@ -174,3 +174,35 @@ INFO] Pack Stack - [00] Health Display (id: 9a1cf329-…, version: 1.1.0) @ beha
 
 **另外确认的一件事**：服务端运行期间会**用内存状态回写**世界的 `world_*_packs.json`，
 所以「运行中改启用状态」会被服务端覆盖 —— 改 addons 启停必须在**停服状态**下做（App 已有该检查）。
+
+## 第七轮：「部分启用」点「全部启用」只写入了 BP
+
+现象：分组状态为部分启用（BP 已启用、RP 未启用），点「全部启用」后
+`world_resource_packs.json` 仍是 `[]`，界面还提示「已启用 血量显示_v1.1.0」。
+
+定位：
+
+- 详情里 RP 显示「版本 未知 / UUID：未知」；
+- 设备上的 `resource_packs/血量显示_v1.1.0 RP/manifest.json` 手工删 `pack_scope` 时
+  留下了尾逗号（JSON 非法），`JSONObject` 解析抛异常被忽略 → `p.uuid` / `p.version` 为空；
+- 旧 `toggleAddon` 的 `if (p.uuid.isEmpty()) continue;` 静默跳过 RP，BP 照写，
+  最后仍 toast「已启用」。
+
+修复：
+
+1. 设备现场：去掉尾逗号（保留“无 pack_scope”的编辑意图），manifest 499 字节、合法 JSON；
+   `manifest.json.bak` 未动，设备原文件另已 tar 备份到 `.tooling/backups/device-*/`。
+2. App：`toggleAddon` 写入前先校验整组所有包，任一包缺 UUID/版本就整组报错
+   （status + toast + AppLog），**一条世界配置都不写**；成功后 AppLog 记录启用/关闭与包数。
+
+真机验证（Redmi apollo，服务端停止）：
+
+| 场景 | 结果 |
+|---|---|
+| 部分启用 → 全部启用 | BP 写入 `9a1cf329… / [1,1,0]`，RP 写入 `58072b8b… / [1,1,0]`，界面「已全部启用」 ✅ |
+| 全部关闭 | 两个世界配置均为 `[]`，界面「未启用」 ✅ |
+| 无效 manifest 测试包（尾逗号） | 整组报错「清单无效：缺少 UUID 或版本」，两个世界配置保持 `[]` ✅ |
+| logcat `-b crash` | 无 bedrockforge 崩溃 ✅ |
+
+注意：`.bf_addons.json` 只存相对路径，manifest 损坏不会影响分组本身，所以列表里仍能看到该 addon，
+但详情会是「版本/UUID 未知」。遇到这种情况先修 manifest，再启用。

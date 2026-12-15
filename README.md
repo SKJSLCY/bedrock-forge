@@ -27,7 +27,7 @@ Minecraft Bedrock Dedicated Server（BDS）。
 
 ## 状态
 
-版本：0.3.0（versionCode 4）
+版本：0.3.1（versionCode 5）
 平台：Android 8.0+ / arm64
 语言：简体中文 / 繁體中文 / English
 许可证：GPL-3.0-or-later
@@ -172,4 +172,3 @@ Minecraft、Minecraft Bedrock Edition 及相关商标归其权利人所有。
 | [大存档玩家数据写回](docs/large-world-player-write.md) | WAL 记录分片、sequence 口径、写后回验的证据与排除清单 |
 | [设备导入提速](docs/import-speed.md) | 服务端 / addons / 存档 / 备份导入：一次 I/O、逐条解压进度、mv 落位与实测数据 |
 | [玩家数据编辑器速度](docs/player-data-speed.md) | 保存不备份、结果弹窗、进度条、保存后刷新、读取与保存提速的实测数据 |
-

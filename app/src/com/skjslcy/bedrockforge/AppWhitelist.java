@@ -224,13 +224,31 @@ final class AppWhitelist {
     // ---------------------------------------------------------------- 拦截记录
 
     static void logKick(Context c, String name, String reason, int mode) {
+        logKick(c, name, reason, mode, 0L);
+    }
+
+    /** 拦截记录；封禁（mode=3）时带上解封时间，同一次封禁 30 秒内不重复记。 */
+    static void logKick(Context c, String name, String reason, int mode, long unbanAt) {
         try {
             JSONArray arr = new JSONArray(prefs(c).getString(K_LOGS, "[]"));
+            long now = System.currentTimeMillis();
+            if (mode == 3 && unbanAt > 0L) {
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject old = arr.optJSONObject(i);
+                    if (old == null) continue;
+                    if (old.optInt("m", 0) == 3 && old.optLong("u", 0L) == unbanAt
+                            && name != null && name.equalsIgnoreCase(old.optString("n", ""))
+                            && now - old.optLong("t", 0L) < 30000L) {
+                        return;
+                    }
+                }
+            }
             JSONObject o = new JSONObject();
             o.put("n", name == null ? "" : name);
-            o.put("t", System.currentTimeMillis());
+            o.put("t", now);
             o.put("r", reason == null ? "" : reason);
             o.put("m", mode);
+            o.put("u", unbanAt);
             JSONArray out = new JSONArray();
             out.put(o);
             for (int i = 0; i < arr.length() && out.length() < MAX_LOGS; i++) out.put(arr.get(i));
@@ -245,6 +263,10 @@ final class AppWhitelist {
 
     /** 导入一条记录（去重：同名字+同时间戳）。 */
     static void importLog(Context c, String name, long ts, String reason, int mode) {
+        importLog(c, name, ts, reason, mode, 0L);
+    }
+
+    static void importLog(Context c, String name, long ts, String reason, int mode, long unbanAt) {
         try {
             JSONArray arr = new JSONArray(prefs(c).getString(K_LOGS, "[]"));
             JSONArray out = new JSONArray();
@@ -253,6 +275,7 @@ final class AppWhitelist {
             o.put("t", ts);
             o.put("r", reason == null ? "" : reason);
             o.put("m", mode);
+            o.put("u", unbanAt);
             out.put(o);
             for (int i = 0; i < arr.length() && out.length() < MAX_LOGS; i++) {
                 JSONObject old = arr.optJSONObject(i);
@@ -265,7 +288,7 @@ final class AppWhitelist {
         }
     }
 
-    /** 每条：{名字, 时间戳(ms), 理由, 模式}。 */
+    /** 每条：{名字, 时间戳(ms), 理由, 模式, 解封时间(ms，0=无)}。 */
     static List<String[]> logs(Context c) {
         List<String[]> out = new ArrayList<>();
         try {
@@ -277,7 +300,8 @@ final class AppWhitelist {
                         o.optString("n", ""),
                         String.valueOf(o.optLong("t", 0)),
                         o.optString("r", ""),
-                        String.valueOf(o.optInt("m", 0))
+                        String.valueOf(o.optInt("m", 0)),
+                        String.valueOf(o.optLong("u", 0L))
                 });
             }
         } catch (Throwable ignored) {

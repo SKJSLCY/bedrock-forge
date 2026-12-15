@@ -592,24 +592,41 @@ public class AddonsSectionView extends ScrollView {
             toast(I18n.t("请先停止服务端再修改 addons"));
             return;
         }
-        busy = true;
         final boolean enable = !a.allEnabled();
+        // 先校验全部包再写入：manifest 解析失败时 uuid/version 为空，老逻辑会静默跳过，
+        // 结果 BP 写入了、RP 没写入，弹窗还报“已启用”。这里干脆整组报错、一项都不写。
+        List<String> invalid = new ArrayList<>();
+        for (Pack p : a.packs) {
+            if (p.uuid.isEmpty() || p.version.isEmpty()) invalid.add(p.name);
+        }
+        if (!invalid.isEmpty()) {
+            String msg = I18n.t("写入失败：") + I18n.t("清单无效：缺少 UUID 或版本")
+                    + " · " + String.join(" / ", invalid);
+            status.setText(msg);
+            AppLog.add(msg);
+            toast(msg);
+            return;
+        }
+        busy = true;
         status.setText(I18n.t("正在写入世界配置…"));
         new Thread(() -> {
             try {
                 String world = levelName();
                 for (Pack p : a.packs) {
-                    if (p.uuid.isEmpty()) continue;
                     String file = p.resource ? "world_resource_packs.json"
                             : "world_behavior_packs.json";
                     writeWorldJson(world, file, p, enable);
                 }
+                AppLog.add(I18n.t("[addons] 已写入 ") + a.name + " · "
+                        + (enable ? I18n.t("已启用 ") : I18n.t("已关闭 "))
+                        + a.packs.size() + I18n.t(" 个包"));
                 handler.post(() -> {
                     busy = false;
                     toast((enable ? I18n.t("已启用 ") : I18n.t("已关闭 ")) + a.name);
                     refresh();
                 });
             } catch (Throwable e) {
+                AppLog.add(I18n.t("写入失败：") + a.name + " · " + e.getMessage());
                 handler.post(() -> {
                     busy = false;
                     status.setText(I18n.t("写入失败：") + e.getMessage());

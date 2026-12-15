@@ -1,5 +1,27 @@
 Bedrock Forge Changelog
 
+0.3.1 (2026-12-15)
+
+Guardian system
+
+· The Guardian page now shows the features that match the selected mode.
+· Added timed bans: set years, months, days, hours, minutes and seconds, and the ban lifts automatically when it expires. The timer keeps counting even after the app or process is closed.
+· When banning a player, pick from the player list or type a name; early unban is supported.
+· The block log now shows the unban time and can be filtered to ban records.
+· Kick messages now display differently depending on whether a reason was entered; the empty "Reason" label is gone.
+
+Instances and addons
+
+· Added "Upgrade this instance" to carry over worlds, addons, player data, whitelist and more; new instances stay independent.
+· addons now support .mcaddon, grouping, one-tap enable/disable, backup and delete.
+· Fixed addons not appearing after import, only behavior packs being enabled, and version mismatches.
+
+Other fixes
+
+· Fixed the server possibly starting twice.
+· Fixed settings disappearing after clearing a value.
+· Fixed the instance version list being overwritten by the latest version.
+
 0.3.0 (2026-11-24)
 
 What's new:

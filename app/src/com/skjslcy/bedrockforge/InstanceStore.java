@@ -146,6 +146,34 @@ public final class InstanceStore {
         ShizukuShell.write(path + "/instance.json", o.toString(2));
     }
 
+    /** 升级继承名：旧名为用户自定义时返回「旧名(新版本)」，系统自动名返回 null。 */
+    public static String inheritedUpgradeName(String sourceDir, String sourceId, String newVersion) {
+        try {
+            JSONObject o = new JSONObject(ShizukuShell.read(sourceDir + "/instance.json"));
+            String oldName = o.optString("name", "");
+            String oldVersion = o.optString("bdsVersion", detectVersion(sourceDir));
+            return InstanceNames.inheritedForUpgrade(oldName, sourceId, oldVersion, newVersion);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** 写入升级继承的显示名（可带版本号括号/点，不走用户输入的字母数字校验）。 */
+    public static void setInheritedName(String id, String name) throws Exception {
+        if (name == null || name.trim().isEmpty()) return;
+        String path = DeployManager.SERVERS_DIR + "/" + id;
+        JSONObject o = new JSONObject();
+        try {
+            o = new JSONObject(ShizukuShell.read(path + "/instance.json"));
+        } catch (Throwable ignored) {
+        }
+        o.put("id", id);
+        o.put("name", name.trim());
+        if (!o.has("bdsVersion")) o.put("bdsVersion", detectVersion(path));
+        o.put("updatedAt", System.currentTimeMillis());
+        ShizukuShell.write(path + "/instance.json", o.toString(2));
+    }
+
     /** 记录当前实例的加载器版本。 */
     /** 只切换软链接；调用方必须先确认服务端已停止。 */
     public static void switchTo(String id) throws Exception {

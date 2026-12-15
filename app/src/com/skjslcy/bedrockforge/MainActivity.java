@@ -266,6 +266,22 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
             @Override public void onJoin(final String name) {
                 // 只登记，不立刻踢：此时玩家还没进入世界，kick 会被服务端忽略
                 if (!plausibleName(name)) return;
+                if (AppBans.findActive(MainActivity.this, name) != null) {
+                    pendingKick.add(name);
+                    for (int delay : new int[]{2500, 5000}) {
+                        handler.postDelayed(new Runnable() {
+                            @Override public void run() {
+                                if (!pendingKick.contains(name)) return;
+                                // 排队期间可能已到期/手动解封，执行前按当前时间再查
+                                AppBans.Ban b = AppBans.findActive(MainActivity.this, name);
+                                if (b != null) {
+                                    ServerManager.get().kick(name, AppBans.kickReason(b));
+                                }
+                            }
+                        }, delay);
+                    }
+                    return;
+                }
                 if (AppWhitelist.mode(MainActivity.this) == AppWhitelist.OFF) return;
                 if (AppWhitelist.isAllowed(MainActivity.this, name)) return;
                 pendingKick.add(name);
@@ -283,6 +299,20 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
             @Override public void onSpawn(final String name) {
                 // 玩家已进入世界：这一刻踢出才真正生效
                 if (!plausibleName(name)) return;
+                final AppBans.Ban ban = AppBans.findActive(MainActivity.this, name);
+                if (ban != null) {
+                    ServerManager.get().kick(name, AppBans.kickReason(ban));
+                    pendingKick.remove(name);
+                    io.execute(new Runnable() {
+                        @Override public void run() {
+                            AppWhitelist.logKick(MainActivity.this, name, ban.reason,
+                                    AppBans.LOG_MODE_BAN, ban.unbanAt);
+                            AppLog.add(I18n.f("[封禁] 已拦截 %s，解封时间：%s", name,
+                                    BanTime.formatTime(ban.unbanAt)));
+                        }
+                    });
+                    return;
+                }
                 if (AppWhitelist.mode(MainActivity.this) == AppWhitelist.OFF) return;
                 if (AppWhitelist.isAllowed(MainActivity.this, name)) return;
                 long t0 = System.currentTimeMillis();
@@ -396,7 +426,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         io.execute(new Runnable() {
             @Override public void run() {
                 try {
-                    DeployManager.installServer(MainActivity.this, file, I18n.t("设备导入"), version,
+                    DeployManager.installServer(MainActivity.this, file, I18n.t("设备导入"), version, true,
                             new DeployManager.Progress() {
                                 @Override public void update(int percent, String message) {
                                 }
@@ -1484,6 +1514,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                 o.put("t", Long.parseLong(e[1].isEmpty() ? "0" : e[1]));
                 o.put("r", e[2]);
                 o.put("m", Integer.parseInt(e[3].isEmpty() ? "0" : e[3]));
+                o.put("u", Long.parseLong(e.length > 4 && !e[4].isEmpty() ? e[4] : "0"));
                 arr.put(o);
             }
             java.io.File f = guardLogFile();
@@ -1514,7 +1545,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
                 org.json.JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
                 AppWhitelist.importLog(this, o.optString("n", ""), o.optLong("t", 0),
-                        o.optString("r", ""), o.optInt("m", 0));
+                        o.optString("r", ""), o.optInt("m", 0), o.optLong("u", 0L));
                 n++;
             }
             guardPages().renderGuardLogs();
@@ -1524,7 +1555,7 @@ public class MainActivity extends Activity implements DeploySectionView.Host {
         }
     }
 
-    /** 编辑白/黑名单的踢出提示语，支持 § 颜色符号。 */
+    /** 编辑白/黑名单的踢出提示语。文本按原样传给 BDS；Bedrock 踢出/断开界面不解析 § 颜色代码。 */
     void promptEditMessage(final int mode) {
         final android.app.Dialog d = new android.app.Dialog(this);
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);

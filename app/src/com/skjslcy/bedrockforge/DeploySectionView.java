@@ -53,7 +53,6 @@ public class DeploySectionView extends LinearLayout {
     private DeployManager.Status status;
     private boolean busy;
     private String upgradeSourceId;
-    private boolean forceNewInstance;
     private Runnable statePoll;
 
     public DeploySectionView(Activity activity, int type, Host host) {
@@ -93,7 +92,6 @@ public class DeploySectionView extends LinearLayout {
                     return;
                 }
                 if (type == DeployManager.TYPE_SERVER) {
-                    forceNewInstance = true;
                     showSourceDialog();
                     return;
                 }
@@ -820,59 +818,8 @@ public class DeploySectionView extends LinearLayout {
     }
 
     private void downloadServer(final String version) {
-        if (forceNewInstance) {
-            forceNewInstance = false;
-            promptInstanceName(version);
-            return;
-        }
-        final Dialog d = new Dialog(activity);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout wrap = new LinearLayout(activity);
-        wrap.setOrientation(VERTICAL);
-        wrap.setPadding(dp(14), dp(14), dp(14), dp(14));
-        LinearLayout panel = MinecraftUi.panel(activity, I18n.t("部署方式 · ") + version);
-        panel.addView(MinecraftUi.text(activity,
-                I18n.t("升级当前实例会保留当前世界、配置、白名单和权限。\n新建独立实例会创建空白世界，不影响当前实例。"),
-                9, MinecraftUi.PANEL_MUTED, false));
-        Button keep = new MinecraftUi.McButton(activity, "升级当前实例（保留世界）");
-        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        lp1.topMargin = dp(8);
-        panel.addView(keep, lp1);
-        keep.setOnClickListener(new OnClickListener() {
-            @Override public void onClick(View v) {
-                d.dismiss();
-                startDownloadServer(version, false);
-            }
-        });
-        Button fresh = new MinecraftUi.McButton(activity, "新建独立实例（空白世界）");
-        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        lp2.topMargin = dp(5);
-        panel.addView(fresh, lp2);
-        fresh.setOnClickListener(new OnClickListener() {
-            @Override public void onClick(View v) {
-                d.dismiss();
-                promptInstanceName(version);
-            }
-        });
-        Button cancel = new MinecraftUi.McButton(activity, "取消");
-        LinearLayout.LayoutParams lp3 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        lp3.topMargin = dp(5);
-        panel.addView(cancel, lp3);
-        cancel.setOnClickListener(new OnClickListener() {
-            @Override public void onClick(View v) { d.dismiss(); }
-        });
-        wrap.addView(panel);
-        d.setContentView(wrap);
-        d.show();
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.setLayout((int) (activity.getResources().getDisplayMetrics().widthPixels * 0.92f),
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        // 「新增实例」入口只新建独立实例；升级只走实例卡片的「升级此实例」。
+        promptInstanceName(version);
     }
 
     private void promptInstanceName(final String version) {
@@ -915,9 +862,9 @@ public class DeploySectionView extends LinearLayout {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
         clp.topMargin = dp(5);
         panel.addView(cancel, clp);
-        cancel.setOnClickListener(new OnClickListener() {
-            @Override public void onClick(View v) { forceNewInstance = false; d.dismiss(); }
-        });
+                cancel.setOnClickListener(new OnClickListener() {
+                    @Override public void onClick(View v) { d.dismiss(); }
+                });
         wrap.addView(panel);
         d.setContentView(wrap);
         d.show();
@@ -1019,7 +966,9 @@ public class DeploySectionView extends LinearLayout {
                 if (type != DeployManager.TYPE_SERVER) {
                     throw new Exception(I18n.t("运行环境仅支持 Box64 部署"));
                 }
-                DeployManager.installServer(activity, src, I18n.t("设备导入"), version, p);
+                // 从「新增实例 → 从设备导入」进来的包一律是独立新实例，不复制当前实例数据。
+                DeployManager.installServer(activity, src, I18n.t("设备导入"), version,
+                        true, null, null, p);
             }
         });
     }

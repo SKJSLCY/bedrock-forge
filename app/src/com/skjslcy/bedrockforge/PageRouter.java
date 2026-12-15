@@ -38,6 +38,8 @@ final class PageRouter {
             if (now - a.guardPages().lastWhitelistSweepAt > 2000) {
                 a.guardPages().lastWhitelistSweepAt = now;
                 if (AppWhitelist.mode(a) != AppWhitelist.OFF) a.guardPages().sweepWhitelist();
+                // 封禁与守护模式无关：到期自动解封、在线封禁拦截都要持续检查
+                a.guardPages().sweepBans();
             }
             if (now - a.lastExternalCheckAt > 5000) {
                 a.lastExternalCheckAt = now;
